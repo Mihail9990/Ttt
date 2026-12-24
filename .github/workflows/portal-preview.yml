@@ -14,14 +14,17 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            /PortalHome/android/
+            /PortalHome/
           sparse-checkout-cone-mode: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - run: node --check PortalHome/integration/apply-to-1.1.mjs
       - run: bash PortalHome/android/build.sh
       - uses: actions/upload-artifact@v4
         with:
