@@ -1,0 +1,10 @@
+**/source/build/
+**/source/dist/
+*.jks
+*.keystore
+*.p12
+*.pem
+*.idsig
+secret
+.env*
+local.properties
