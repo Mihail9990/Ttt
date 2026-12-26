@@ -52,6 +52,9 @@ public class Home extends Activity implements SensorEventListener {
   void set(String key, int n) {
     pref.edit().putInt(key, n).apply();
     if (key.equals("room")) updateWall();
+    if (side != null
+        && (key.equals("room") || key.equals("dim") || key.equals("zoom") || key.equals("pan")))
+      side.background();
     scene.invalidate();
   }
 
@@ -221,7 +224,7 @@ public class Home extends Activity implements SensorEventListener {
 
   public void onBackPressed() {
     if (side.page != null) {
-      side.finish(false);
+      side.back();
       return;
     }
     if (!scene.tiles.idle()) {
@@ -230,10 +233,7 @@ public class Home extends Activity implements SensorEventListener {
       return;
     }
     moving = null;
-    if (holoOpen) {
-      dismissHolo();
-      return;
-    }
+
     if (panel != null && panel.getTag() instanceof GridView && num("menu", 0) != 1) {
       LinearLayout old = panel;
       GridView grid = (GridView) panel.getTag();
@@ -384,9 +384,9 @@ public class Home extends Activity implements SensorEventListener {
     SeekBar s = new SeekBar(this);
     s.setMax(high - low);
     if (timing) s.setContentDescription(HoldTime.label(key, num(key, def)));
-    if (holoOpen) {
-      s.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffbaf8ff));
-      s.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff46dcff));
+    if (side.page != null) {
+      s.setThumbTintList(android.content.res.ColorStateList.valueOf(side.accent()));
+      s.setProgressTintList(android.content.res.ColorStateList.valueOf(side.accent()));
     }
     s.setProgress(num(key, def) - low);
     s.setOnSeekBarChangeListener(
@@ -406,6 +406,13 @@ public class Home extends Activity implements SensorEventListener {
 
   void toggle(LinearLayout l, String name, String key) {
     Switch s = new Switch(this);
+    if (side.page != null) {
+      android.content.res.ColorStateList tint =
+          new android.content.res.ColorStateList(
+              new int[][] {{android.R.attr.state_checked}, {}},
+              new int[] {side.accent(), 0xff8392ac});
+      s.setThumbTintList(tint);
+    }
     s.setText(name);
     s.setChecked(
         (key.equals("autoSpin") || key.equals("snapFaces"))
@@ -434,7 +441,7 @@ public class Home extends Activity implements SensorEventListener {
                     (dialog, i) -> {
                       set(key, i);
                       dialog.dismiss();
-                      if (holoOpen) showTab(currentTab);
+                      if (side.page != null) side.refresh();
                       else close();
                     })
                 .show());
@@ -456,13 +463,6 @@ public class Home extends Activity implements SensorEventListener {
   void close() {
     side.reset();
     scene.tiles.dismissMenu();
-    if (holoOpen) {
-      holoOpen = false;
-      if (reveal != null && reveal.isRunning() && scene.preview != 0) reveal.cancel();
-      scene.preview = 0;
-      for (int i = 1; i < root.getChildCount(); i++) root.getChildAt(i).setVisibility(View.VISIBLE);
-      scene.invalidate();
-    }
     if (panel != null) {
       getSystemService(InputMethodManager.class).hideSoftInputFromWindow(panel.getWindowToken(), 0);
       root.removeView(panel);
@@ -503,95 +503,9 @@ public class Home extends Activity implements SensorEventListener {
     return body;
   }
 
-  boolean holoOpen;
-  int holoHeight;
-  LinearLayout tabs, controls;
-  ScrollView controlScroll;
-  android.animation.ValueAnimator reveal;
-  int currentTab;
-
-  void animatePanel(boolean opening) {
-    if (reveal != null) reveal.cancel();
-    LinearLayout surface = panel;
-    reveal = android.animation.ValueAnimator.ofFloat(scene.preview, opening ? 1 : 0);
-    reveal.setDuration(opening ? 320 : 210);
-    reveal.setInterpolator(new android.view.animation.DecelerateInterpolator());
-    reveal.addUpdateListener(
-        a -> {
-          if (surface != panel) return;
-          float v = (float) a.getAnimatedValue();
-          scene.preview = v;
-          surface.setAlpha(v);
-          surface.setTranslationY((1 - v) * holoHeight);
-          scene.invalidate();
-          if (!opening && v == 0) close();
-        });
-    reveal.start();
-  }
-
-  void dismissHolo() {
-    if (holoOpen) animatePanel(false);
-  }
-
-  void openHolo() {
-    close();
-    scene.finishTurn();
-    holoOpen = true;
-    for (int i = 1; i < root.getChildCount(); i++) root.getChildAt(i).setVisibility(View.INVISIBLE);
-    panel = box(false);
-    panel.setBackground(glass(0xf20a1124, 0x9953dcff));
-    panel.setPadding(dp(14), dp(4), dp(14), dp(6));
-    panel.setClickable(true);
-    holoHeight = Math.min((int) (scene.getHeight() * .59f), dp(405));
-    root.addView(panel, new FrameLayout.LayoutParams(-1, holoHeight, Gravity.BOTTOM));
-    LinearLayout bar = box(true);
-    TextView title = label("Голограмма", 21);
-    title.setTypeface(Typeface.DEFAULT_BOLD);
-    bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-    TextView ok = label("Готово", 16);
-    ok.setTextColor(0xff76eaff);
-    ok.setOnClickListener(v -> dismissHolo());
-    bar.addView(ok);
-    panel.addView(bar);
-    tabs = box(true);
-    tabs.setBackground(glass(0x99050916, 0x3945ccff));
-    panel.addView(tabs, -1, dp(42));
-    String[] names = {"Куб", "Стойка", "Свет", "Вращение"};
-    for (int i = 0; i < names.length; i++) {
-      int index = i;
-      TextView tab = label(names[i], 13);
-      tab.setGravity(Gravity.CENTER);
-      tab.setPadding(0, 0, 0, 0);
-      tab.setSingleLine();
-      tab.setOnClickListener(v -> showTab(index));
-      tabs.addView(tab, new LinearLayout.LayoutParams(0, -1, i == 3 ? 1.4f : 1));
-    }
-    controlScroll = new ScrollView(this);
-    controls = box(false);
-    controlScroll.addView(controls);
-    panel.addView(controlScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-    currentTab = 0;
-    showTab(0);
-    animatePanel(true);
-  }
-
-  void showTab(int page) {
-    int direction = Integer.compare(page, currentTab);
-    currentTab = page;
-    for (int i = 0; i < tabs.getChildCount(); i++) {
-      TextView tab = (TextView) tabs.getChildAt(i);
-      tab.setBackground(i == page ? glass(0xff88ebff, 0xffbcf6ff) : null);
-      tab.setTextColor(i == page ? 0xff031626 : 0xffb8cbe5);
-    }
-    LinearLayout l = controls;
-    l.removeAllViews();
-    controlScroll.scrollTo(0, 0);
-    l.animate().cancel();
-    l.setTranslationX(dp(24) * direction);
-    l.setAlpha(.15f);
-    l.animate().translationX(0).alpha(1).setDuration(230);
+  void cubeControls(LinearLayout l, int page) {
     if (page == 0) {
-      tileControls(l);
+      choose(l, "Стиль куба", "material", "Голографический", "Графитовый");
       slider(l, "Размер куба, %", "size", 86, 35, 100);
       slider(l, "Высота парения", "lift", 32, 0, 75);
       slider(l, "Иконок в ряду", "grid", 3, 2, 7);
@@ -609,7 +523,7 @@ public class Home extends Activity implements SensorEventListener {
                       "Заполнить",
                       (dialog, which) -> {
                         populate(false);
-                        dismissHolo();
+                        side.refresh();
                       })
                   .show());
       slider(l, "Скругление", "round", 29, 0, 65);
@@ -621,10 +535,7 @@ public class Home extends Activity implements SensorEventListener {
       toggle(l, "Левитация", "float");
       toggle(l, "Перспектива при переносе", "depth");
       toggle(l, "Показывать платформу", "showBase");
-      l.addView(
-          label(
-              "Чтобы вернуть стойку, проведите вправо от левого края и выберите «Вернуть стойку».",
-              13));
+      l.addView(label("Включите «Показывать платформу», чтобы вернуть скрытую стойку.", 13));
     } else if (page == 2) {
       choose(
           l,
@@ -650,6 +561,13 @@ public class Home extends Activity implements SensorEventListener {
       toggle(l, "Лучи", "rays");
       toggle(l, "Частицы", "particles");
     } else {
+      toggle(l, "Поворот при переносе", "edgeTurns");
+      slider(l, "Скорость поворота, %", "turnRate", 100, 50, 200);
+      slider(l, "Повторное движение, dp", "repeatDp", 12, 4, 40);
+      l.addView(
+          label(
+              "Один выход за край открывает одну грань. Для следующей потяните дальше от куба.",
+              13));
       toggle(l, "Автовыравнивание граней", "snapFaces");
       slider(l, "Скорость доводки", "snapSpeed", 50, 0, 100);
       slider(l, "Плавность", "snapSmooth", 60, 0, 100);
@@ -663,14 +581,16 @@ public class Home extends Activity implements SensorEventListener {
           "Выровнять куб",
           () -> {
             scene.resetPose(false);
-            dismissHolo();
+            side.preview.pose.copy(scene.rot);
+            side.refresh();
           });
       action(
           l,
           "Исходное положение",
           () -> {
             scene.resetPose(true);
-            dismissHolo();
+            side.preview.pose.copy(scene.rot);
+            side.refresh();
           });
     }
   }
@@ -688,55 +608,50 @@ public class Home extends Activity implements SensorEventListener {
     l.addView(label("Удерживайте нижнюю стойку до вибрации и потяните.", 13));
   }
 
-  void tileControls(LinearLayout l) {
-    slider(l, "", HoldTime.APP, 10, 1, 10);
-    choose(l, "Стиль куба", "material", "Голографический", "Графитовый");
-    choose(l, "Обмен плиток", "swap", "А · Парение", "Б · Предварительный обмен");
-    toggle(l, "Подсветка гнезда при переносе", "socketLight");
-    slider(l, "Скорость анимаций, %", "motion", 100, 50, 180);
-  }
-
-  void section(LinearLayout l, String title) {
-    TextView t = label(title, 12);
-    t.setLetterSpacing(.12f);
-    t.setTextColor(0xff96defd);
-    t.setTypeface(Typeface.DEFAULT_BOLD);
-    t.setPadding(dp(9), dp(17), 0, dp(9));
-    l.addView(t);
-  }
-
-  void desktopControls(LinearLayout l) {
-    section(l, "УПРАВЛЕНИЕ");
-    choose(l, "Свайп от левого края", "pageStyle", "Соседняя страница", "Поверх экрана");
-    action(l, "Куб, вращение и стойка", this::openHolo);
-    standTiming(l);
-    section(l, "ПЛИТКИ");
-    tileControls(l);
-    {
-      section(l, "РАБОЧИЙ СТОЛ");
-      action(l, "Интерьеры и обои", this::gallery);
-      action(l, "Все приложения", () -> drawer(null));
-      action(l, "Добавить виджет", this::widget);
-      if (!on("showBase"))
-        action(
-            l,
-            "Вернуть стойку",
-            () -> {
-              pref.edit().putBoolean("showBase", true).apply();
-              close();
-              scene.invalidate();
-            });
-      choose(l, "Меню приложений", "menu", "Сборка куба", "Стекло", "Проекция");
-      toggle(l, "Часы и дата", "clock");
-      slider(l, "Плотность стекла панели", "dockAlpha", 181, 0, 255);
-      slider(l, "Размер значков панели", "dock", 24, 15, 29);
-      action(l, "Выбрать домашний экран", () -> go(Settings.ACTION_HOME_SETTINGS));
-      action(l, "Настройки Android", () -> go(Settings.ACTION_SETTINGS));
+  void category(LinearLayout l, int id) {
+    switch (id) {
+      case 0:
+        cubeControls(l, 0);
+        break;
+      case 1:
+        cubeControls(l, 3);
+        break;
+      case 2:
+        cubeControls(l, 1);
+        break;
+      case 3:
+        cubeControls(l, 2);
+        break;
+      case 4:
+        action(l, "Все приложения", () -> drawer(null));
+        choose(l, "Меню приложений", "menu", "Сборка куба", "Стекло", "Проекция");
+        choose(l, "Обмен плиток", "swap", "А · Парение", "Б · Предварительный обмен");
+        toggle(l, "Подсветка гнезда при переносе", "socketLight");
+        slider(l, "Скорость анимаций, %", "motion", 100, 50, 180);
+        slider(l, "", HoldTime.APP, 10, 1, 10);
+        break;
+      case 5:
+        choose(l, "Свайп от левого края", "pageStyle", "Соседняя страница", "Поверх экрана");
+        slider(l, "", HoldTime.APP, 10, 1, 10);
+        standTiming(l);
+        break;
+      case 6:
+        gallery(l);
+        break;
+      case 7:
+        slider(l, "Плотность стекла панели", "dockAlpha", 181, 0, 255);
+        slider(l, "Размер значков панели", "dock", 24, 15, 29);
+        toggle(l, "Часы и дата", "clock");
+        action(l, "Добавить виджет", this::widget);
+        break;
+      case 8:
+        action(l, "Выбрать домашний экран", () -> go(Settings.ACTION_HOME_SETTINGS));
+        action(l, "Настройки Android", () -> go(Settings.ACTION_SETTINGS));
+        break;
     }
   }
 
-  void gallery() {
-    LinearLayout l = sheet("Интерьеры", false);
+  void gallery(LinearLayout l) {
     String[] titles = {
       "Luxury Night", "Golden Palace", "Cyberpunk", "Space Station", "Modern Minimal", "Fireplace"
     };

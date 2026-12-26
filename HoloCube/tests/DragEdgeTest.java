@@ -12,6 +12,28 @@ class DragEdgeTest {
   }
 
   public static void main(String[] args) {
+    DragEdge edgeTest = new DragEdge();
+    Rotation pose = new Rotation();
+    edgeTest.outer = 100;
+    edgeTest.ux = 1;
+    edgeTest.reach = 135;
+    for (int frame = 0; frame < 600; frame++) edgeTest.advance(pose, 16);
+    check(Math.abs(pose.w - Math.sqrt(.5)) < .0001);
+    edgeTest.reach = 113;
+    check(!edgeTest.advance(pose, 16));
+    edgeTest.reach = 124;
+    check(!edgeTest.advance(pose, 16));
+    edgeTest.reach = 125;
+    check(edgeTest.advance(pose, 16));
+    for (int frame = 0; frame < 600; frame++) edgeTest.advance(pose, 16);
+    check(Math.abs(pose.w) < .0001);
+    edgeTest.reach = 137;
+    check(edgeTest.advance(pose, 16));
+    for (int frame = 0; frame < 100; frame++) edgeTest.advance(pose, 16);
+    check(Math.abs(pose.w + Math.sqrt(.5)) < .0001);
+    edgeTest.enabled = false;
+    edgeTest.reach = 200;
+    check(!edgeTest.advance(pose, 16));
     Random random = new Random(99);
     for (int n = 2; n <= 7; n++) {
       Rotation r = new Rotation();

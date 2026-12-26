@@ -6,7 +6,10 @@ import static java.lang.Math.*;
 final class DragEdge {
   float cx, cy, ux, uy, reach, outer;
   int active;
-  float delay, angle, entry;
+  float elapsed, lastAngle, nearest;
+  boolean waiting;
+  float repeatDistance = 12, duration = 500;
+  boolean enabled = true;
 
   void begin(float centerX, float centerY, float x, float y) {
     cx = centerX;
@@ -41,28 +44,38 @@ final class DragEdge {
 
   void reset() {
     active = 0;
-    delay = angle = 0;
+    waiting = false;
+    elapsed = lastAngle = 0;
   }
 
+  // A stationary pointer must never advance another face, even if the
+  // projected outline changes underneath it during the first turn.
   boolean advance(Rotation pose, float ms) {
-    int dir = direction();
-    // A changing silhouette must not stop a stationary finger mid-turn.
-    if (dir == 0 && active != 0 && reach >= entry - 3 && angle > 0) dir = active;
-    if (dir != active) {
+    if (!enabled) {
       reset();
-      active = dir;
-      entry = reach;
+      return false;
     }
-    if (active == 0) return false;
-    // Start at the outline. Pause only between successive quarter turns.
-    delay += ms;
-    if (delay < 0) return false;
-    float step = min((float) PI / 2 - angle, ms * .00265f);
-    pose.turn(abs(dir) == 2 ? signum(dir) * step : 0, abs(dir) == 1 ? -dir * step : 0, 0);
-    angle += step;
-    if (angle > 1.57079f) {
-      angle = 0;
-      delay = -390;
+    int dir = direction();
+    if (active == 0) {
+      if (waiting) nearest = min(nearest, reach);
+      if (dir == 0) return false;
+      if (waiting) {
+        if (reach - nearest < repeatDistance) return false;
+      }
+      active = dir;
+      elapsed = lastAngle = 0;
+    }
+    elapsed += ms;
+    float u = min(1, elapsed / duration);
+    float angle = (float) (PI * .5) * u * u * (3 - 2 * u);
+    float step = angle - lastAngle;
+    pose.turn(
+        abs(active) == 2 ? signum(active) * step : 0, abs(active) == 1 ? -active * step : 0, 0);
+    lastAngle = angle;
+    if (u >= 1) {
+      active = 0;
+      waiting = true;
+      nearest = reach;
     }
     return true;
   }

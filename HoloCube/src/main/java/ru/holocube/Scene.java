@@ -12,7 +12,7 @@ class Scene extends View {
   TileDrag tiles;
   final Spin spin = new Spin();
   boolean autoTurning;
-  float preview;
+  boolean preview;
   final Rotation rot = new Rotation();
   final Paint p = new Paint(7);
   final Matrix mat = new Matrix();
@@ -98,6 +98,9 @@ class Scene extends View {
     }
     boundary.begin(X, Y, x, y);
     for (Cell cell : cells) boundary.include(cell.q);
+    boundary.repeatDistance = h.num("repeatDp", 12) * d;
+    boundary.duration = 50000f / h.num("turnRate", 100);
+    boundary.enabled = h.on("edgeTurns");
     if (boundary.advance(rot, ms)) turned = true;
     postInvalidateOnAnimation();
   }
@@ -403,9 +406,9 @@ class Scene extends View {
     }
     float ms = delta * h.num("motion", 100) / 100f, pitch = 2 * S / n;
     graphite = h.num("material", 0) == 1;
-    if (preview == 0) drawBar(c);
+    if (!preview) drawBar(c);
     tiles.frame(ms);
-    if (preview == 0)
+    if (!preview)
       for (Cell shortcut : quick) {
         tiles.prepare(shortcut, ms, pitch);
         if (!tiles.raised.contains(shortcut)) tile(c, shortcut, shortcut.q);
@@ -593,16 +596,7 @@ class Scene extends View {
     B = limit(fy * H, min(dock - 43 * d - R * .3f, lift + S * 1.8f), dock - 43 * d - R * .3f);
     Y = B - lift + (h.on("float") ? d * 3 * (float) sin(t * 1.75) : 0);
     color = h.tint();
-    if (preview > 0) {
-      c.drawColor(alpha(0x040a21, (int) (preview * 108)));
-      c.save();
-      float height = H - h.holoHeight;
-      float factor = Math.min(1, (height - 12 * d) / (W * 1.14f));
-      c.translate((W * .5f - X) * preview, (height * .5f - (B + Y - S * 1.47f) * .5f) * preview);
-      float zoom = 1 + (factor - 1) * preview;
-      c.scale(zoom, zoom, X, (B + Y - S * 1.47f) * .5f);
-    }
-    if (preview == 0 && h.on("clock") && Y - S * 1.74f > 105 * d) {
+    if (h.side.page == null && h.on("clock") && Y - S * 1.74f > 105 * d) {
       if (minute != System.currentTimeMillis() / 60000) {
         minute = System.currentTimeMillis() / 60000;
         time = android.text.format.DateFormat.getTimeFormat(h).format(new Date());
@@ -611,12 +605,10 @@ class Scene extends View {
       text(c, time, W / 2, 65 * d, 49 * d);
       text(c, date, W / 2, 90 * d, 15 * d);
     }
-    if (h.on("showBase")) base(c);
-    cube(c, dt * 1000);
-    if (preview > 0) {
-      c.restore();
-      return;
-    }
+    if (h.side.page == null) {
+      if (h.on("showBase")) base(c);
+      cube(c, dt * 1000);
+    } else if (!h.side.overlay) drawBar(c);
     if (isShown() && h.active) {
       boolean anim =
           h.on("float")
@@ -661,10 +653,6 @@ class Scene extends View {
     if (!tiles.idle()) {
       if (a == MotionEvent.ACTION_DOWN && tiles.menu != null) h.close();
       else tiles.touch(a, x, y);
-      return true;
-    }
-    if (h.holoOpen) {
-      if (a == MotionEvent.ACTION_DOWN) h.dismissHolo();
       return true;
     }
     if (a == 0) {
