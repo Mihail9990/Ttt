@@ -703,6 +703,17 @@ class Scene extends View {
     B = limit(fy * H, min(dock - 43 * d - R * .3f, lift + S * 1.8f), dock - 43 * d - R * .3f);
     Y = B - lift + (h.on("float") ? d * 3 * (float) sin(t * 1.75) : 0);
     color = h.tint();
+    if (h.projected()) {
+      if (H >= 510 * d) {
+        c.save();
+        c.translate(W / 2 - X, H * .825f - B);
+        if (h.on("showBase")) base(c);
+        c.restore();
+        drawBar(c);
+        for (Cell entry : quick) tile(c, entry, entry.q);
+      }
+      return;
+    }
     if (h.side.page == null && h.on("clock") && Y - S * 1.74f > 105 * d) {
       if (minute != System.currentTimeMillis() / 60000) {
         minute = System.currentTimeMillis() / 60000;

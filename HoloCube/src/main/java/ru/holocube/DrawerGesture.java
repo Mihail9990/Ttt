@@ -48,12 +48,17 @@ final class DrawerGesture {
     int a = e.getActionMasked();
     if (a == MotionEvent.ACTION_DOWN) {
       cancel();
-      if (h.panel == null || !(h.panel.getTag() instanceof GridView)) return false;
+      if (!h.projected() && (h.panel == null || !(h.panel.getTag() instanceof GridView)))
+        return false;
       sheet = h.panel;
-      atTop = !((GridView) sheet.getTag()).canScrollVertically(-1);
+
       h.scene.getLocationInWindow(origin);
       x0 = x = e.getX() - origin[0];
       y0 = y = e.getY() - origin[1];
+      if (h.projected()) {
+        OrbitMenu menu = (OrbitMenu) sheet.getTag();
+        atTop = y < menu.getTop() || (menu.shape != MenuLayout.SPHERE && menu.scroll <= 0);
+      } else atTop = !((GridView) sheet.getTag()).canScrollVertically(-1);
       return false;
     }
     if (sheet == null && preview == null) return false;

@@ -467,7 +467,15 @@ public class Home extends Activity implements SensorEventListener {
     cancel.recycle();
   }
 
+  boolean projected() {
+    return panel != null && panel.getTag() instanceof OrbitMenu;
+  }
+
   void close() {
+    if (projected()) {
+      for (int i = 1; i < root.getChildCount(); i++) root.getChildAt(i).setVisibility(View.VISIBLE);
+      scene.invalidate();
+    }
     side.reset();
     scene.tiles.dismissMenu();
     if (panel != null) {
@@ -634,7 +642,15 @@ public class Home extends Activity implements SensorEventListener {
       case 4:
         choose(l, "Иконки в меню", "drawerFit", "Как на кубе", "На подложке", "На всю плитку");
         action(l, "Все приложения", () -> drawer(null));
-        choose(l, "Меню приложений", "menu", "Сборка куба", "Стекло", "Проекция");
+        choose(
+            l,
+            "Форма меню",
+            "drawerShape",
+            "Цилиндр",
+            "Изогнутая стена",
+            "Стеклянная сфера",
+            "Сетка");
+        choose(l, "Анимация сетки", "menu", "Сборка куба", "Стекло", "Проекция");
         choose(l, "Обмен плиток", "swap", "А · Парение", "Б · Предварительный обмен");
         toggle(l, "Подсветка гнезда при переносе", "socketLight");
         slider(l, "Скорость анимаций, %", "motion", 100, 50, 180);
@@ -751,6 +767,60 @@ public class Home extends Activity implements SensorEventListener {
     search.topMargin = dp(14);
     search.bottomMargin = dp(17);
     l.addView(query, search);
+    int shape = num("drawerShape", 0);
+    ArrayList<String> ids = new ArrayList<>(names.keySet());
+    if (shape != MenuLayout.GRID) {
+      OrbitMenu menu = new OrbitMenu(this, shape, ids, target);
+      panel.setTag(menu);
+      for (int i = 1; i < root.getChildCount(); i++)
+        if (root.getChildAt(i) != panel) root.getChildAt(i).setVisibility(View.INVISIBLE);
+      panel.setBackground(
+          new GradientDrawable(
+              GradientDrawable.Orientation.TOP_BOTTOM,
+              new int[] {0xec04142b, 0x44031424, 0x00000000}));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1);
+      l.addView(menu, lp);
+      View dock = new View(this);
+      dock.setOnTouchListener(
+          (v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+              Scene.Cell cell =
+                  scene.quickAt(e.getX() + panel.getPaddingLeft(), e.getY() + v.getTop());
+              if (cell != null && names.containsKey(slot(cell.key))) launch(slot(cell.key));
+            }
+            return true;
+          });
+      l.addView(dock, -1, dp(80));
+
+      panel.addOnLayoutChangeListener(
+          (v, left, top, right, bottom, ol, ot, or, ob) -> {
+            int height = bottom - top;
+            int reserved = height < dp(510) ? 0 : (int) (height * .23f);
+            if (dock.getLayoutParams().height != reserved) {
+              dock.setLayoutParams(new LinearLayout.LayoutParams(-1, reserved));
+            }
+          });
+      scene.invalidate();
+      menu.setAlpha(0);
+      menu.setScaleX(shape == MenuLayout.CYLINDER ? .38f : .76f);
+      menu.setScaleY(shape == MenuLayout.WALL ? .15f : .76f);
+      menu.setRotation(shape == MenuLayout.SPHERE ? -24 : 0);
+      menu.animate().alpha(1).scaleX(1).scaleY(1).rotation(0).setDuration(360);
+      query.addTextChangedListener(
+          new TextWatcher() {
+            public void afterTextChanged(Editable e) {
+              ids.clear();
+              for (String k : names.keySet())
+                if (names.get(k).toLowerCase().contains(e.toString().toLowerCase())) ids.add(k);
+              menu.reset();
+            }
+
+            public void beforeTextChanged(CharSequence s, int i, int n, int a) {}
+
+            public void onTextChanged(CharSequence s, int i, int n, int a) {}
+          });
+      return;
+    }
     GridView grid = new GridView(this);
     panel.setTag(grid);
     grid.setNumColumns(4);
@@ -758,7 +828,6 @@ public class Home extends Activity implements SensorEventListener {
     grid.setHorizontalSpacing(dp(8));
     grid.setVerticalScrollBarEnabled(false);
     l.addView(grid, -1, -1);
-    ArrayList<String> ids = new ArrayList<>(names.keySet());
     int style = num("menu", 0);
     panel.setAlpha(0);
     panel.animate().alpha(1).setDuration(210);
