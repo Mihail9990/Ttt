@@ -4,7 +4,7 @@ import static java.lang.Math.*;
 
 /** Intersect the pointer ray with the actual projected tiles, including tilted faces. */
 final class DragEdge {
-  float cx, cy, ux, uy, reach, outer, half;
+  float cx, cy, ux, uy, reach, outer;
   int active;
   float delay, angle, entry;
 
@@ -14,7 +14,7 @@ final class DragEdge {
     reach = (float) hypot(x - cx, y - cy);
     ux = (x - cx) / max(1, reach);
     uy = (y - cy) / max(1, reach);
-    outer = half = 0;
+    outer = 0;
   }
 
   void include(float[] q) {
@@ -31,12 +31,11 @@ final class DragEdge {
     }
     if (hi > outer && hi - lo > .01f) {
       outer = hi;
-      half = (hi + lo) / 2;
     }
   }
 
   int direction() {
-    if (outer <= 0 || reach <= half) return 0;
+    if (outer <= 0 || reach <= outer + .001f) return 0;
     return abs(ux) >= abs(uy) ? (ux > 0 ? 1 : -1) : (uy > 0 ? 2 : -2);
   }
 
@@ -55,15 +54,15 @@ final class DragEdge {
       entry = reach;
     }
     if (active == 0) return false;
-    // Brief dwell lets users drop on an outside cell without a stray turn.
+    // Start at the outline. Pause only between successive quarter turns.
     delay += ms;
-    if (delay < 150) return false;
+    if (delay < 0) return false;
     float step = min((float) PI / 2 - angle, ms * .00265f);
-    pose.turn(abs(dir) == 2 ? -signum(dir) * step : 0, abs(dir) == 1 ? dir * step : 0, 0);
+    pose.turn(abs(dir) == 2 ? signum(dir) * step : 0, abs(dir) == 1 ? -dir * step : 0, 0);
     angle += step;
     if (angle > 1.57079f) {
       angle = 0;
-      delay = -240;
+      delay = -390;
     }
     return true;
   }

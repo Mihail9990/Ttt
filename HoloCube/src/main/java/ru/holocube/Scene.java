@@ -77,13 +77,24 @@ class Scene extends View {
   }
 
   final DragEdge boundary = new DragEdge();
-  boolean externalDrag, turned;
+  boolean externalDrag, turned, enteredCube;
   float externalX, externalY;
 
   void rotateAtEdge(float x, float y, float ms) {
     if (y >= dock - 35 * d || y < 0 || x < 0 || x > W) {
       boundary.reset();
       return;
+    }
+    // A drag arriving from the dock or drawer must enter the cube first.
+    if (!enteredCube) {
+      if (tiles.source != null && tiles.source.key.startsWith("C")) enteredCube = true;
+      else
+        for (Cell cell : cells)
+          if (cell.contains(x, y)) {
+            enteredCube = true;
+            break;
+          }
+      if (!enteredCube) return;
     }
     boundary.begin(X, Y, x, y);
     for (Cell cell : cells) boundary.include(cell.q);
@@ -93,7 +104,7 @@ class Scene extends View {
 
   void endEdge() {
     boundary.reset();
-    externalDrag = false;
+    externalDrag = enteredCube = false;
     if (turned) settle(SystemClock.uptimeMillis());
     turned = false;
     invalidate();
@@ -356,8 +367,7 @@ class Scene extends View {
     Cell shortcut = quickAt(x, y);
     if (shortcut != null) return shortcut.key;
     for (Cell cell : cells) if (cell.contains(x, y)) return cell.key;
-    if (h.on("showBase") && abs(x - X) <= R + 8 * d && abs(y - B) < max(24 * d, R * .29f))
-      return "base";
+    if (h.on("showBase") && HoldTime.onBase(x - X, y - B, R)) return "base";
     return "";
   }
 
@@ -620,18 +630,21 @@ class Scene extends View {
   }
 
   String mode;
-  float x0, y0, x1, y1, angle;
-  boolean moved, multi, stop;
+  float x0, y0, angle;
+  boolean moved, multi, stop, standReady;
+  float baseX, baseY;
 
   Runnable hold =
       () -> {
         if (mode == null || moved || h.moving != null) return;
         String key = mode;
-        mode = null;
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        if (key.equals("base")) h.settings(true);
-        else if (key.isEmpty()) h.settings(false);
-        else if ((key.startsWith("C") || key.startsWith("D")) && h.names.containsKey(h.slot(key)))
+        if (key.equals("base")) {
+          standReady = true;
+          return;
+        }
+        mode = null;
+        if ((key.startsWith("C") || key.startsWith("D")) && h.names.containsKey(h.slot(key)))
           tiles.begin(key);
         else h.edit(key);
       };
@@ -664,11 +677,16 @@ class Scene extends View {
       if (cubeTouch) spin.begin(rot, x - X, y - Y, S, h.num("speed", 65) * .015, e.getEventTime());
       if (stop) save();
       moved = multi = false;
-      x0 = x1 = x;
-      y0 = y1 = y;
+      x0 = x;
+      y0 = y;
 
       removeCallbacks(hold);
-      if (!stop) postDelayed(hold, 1000);
+      standReady = false;
+      baseX = X;
+      baseY = B;
+      boolean app = (cubeTouch || mode.startsWith("D")) && h.names.containsKey(h.slot(mode));
+      if (!stop && !mode.isEmpty())
+        postDelayed(hold, mode.equals("base") ? h.standDelay() : app ? h.appDelay() : 1000);
       return true;
     }
     if (mode == null) return true;
@@ -690,17 +708,17 @@ class Scene extends View {
       moved = true;
       removeCallbacks(hold);
       if (mode.equals("base")) {
+        if (!standReady || h.moving != null) return true;
         String room = "" + h.num("room", 0);
         h.pref
             .edit()
-            .putFloat("x" + room, limit((X + x - x1) / W, 0, 1))
-            .putFloat("y" + room, limit((B + y - y1) / H, .12f, .9f))
+            .putFloat("x" + room, limit((baseX + x - x0) / W, 0, 1))
+            .putFloat("y" + room, limit((baseY + y - y0) / H, .12f, .9f))
             .apply();
       } else if (mode.startsWith("C")) {
         spin.drag(rot, x - x0, y - y0, e.getEventTime());
       }
-      x1 = x;
-      y1 = y;
+
       invalidate();
     }
     if (a == 1 || a == 3) {

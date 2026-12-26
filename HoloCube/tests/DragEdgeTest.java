@@ -25,15 +25,19 @@ class DragEdgeTest {
         }
       for (int dir : new int[] {1, -1, 2, -2}) {
         int x = Math.abs(dir) == 1 ? dir : 0, y = dir / 2;
-        for (int off = -1; off <= 1; off++) {
+        for (int off : new int[] {-60, -10, -1, 0, 1}) {
           DragEdge edge = new DragEdge();
-          float reach = 120f * (1 - 1f / n) + off;
+          float reach = 120f + off;
           edge.begin(0, 0, x * reach, y * reach);
           for (int i = 4 * n * n; i < 5 * n * n; i++) edge.include(start[i]);
           check(edge.direction() == (off > 0 ? dir : 0));
           for (int step = 0; step < 60; step++) edge.advance(r, 16);
-          if (off == 1) check(Math.abs(r.w - Math.sqrt(.5)) < .0001);
-          else check(r.w == 1);
+          if (off == 1) {
+            check(Math.abs(r.w - Math.sqrt(.5)) < .0001);
+            float[][] basis = r.axes();
+            check(basis[2][0] * x + basis[2][1] * y < -.999f);
+            check(basis[0][2] * x + basis[1][2] * y > .999f);
+          } else check(r.w == 1);
           r = new Rotation();
         }
       }

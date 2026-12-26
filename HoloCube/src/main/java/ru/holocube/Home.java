@@ -131,7 +131,7 @@ public class Home extends Activity implements SensorEventListener {
     if (on("intro")) {
       pref.edit().putBoolean("intro", false).apply();
       toast(
-          "Удерживайте подставку 1 секунду для настройки куба. Свайп вверх по фону откроет"
+          "Для настроек проведите вправо от левого края. Свайп вверх по фону откроет"
               + " приложения.");
     }
   }
@@ -377,10 +377,13 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   void slider(LinearLayout l, String title, String key, int def, int low, int high) {
-    TextView t = label(title + "   " + num(key, def), 14);
+    boolean timing = key.equals(HoldTime.APP) || key.equals(HoldTime.STAND);
+    TextView t =
+        label(timing ? HoldTime.label(key, num(key, def)) : title + "   " + num(key, def), 14);
     l.addView(t);
     SeekBar s = new SeekBar(this);
     s.setMax(high - low);
+    if (timing) s.setContentDescription(HoldTime.label(key, num(key, def)));
     if (holoOpen) {
       s.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffbaf8ff));
       s.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff46dcff));
@@ -390,7 +393,8 @@ public class Home extends Activity implements SensorEventListener {
         new SeekBar.OnSeekBarChangeListener() {
           public void onProgressChanged(SeekBar b, int n, boolean user) {
             set(key, n + low);
-            t.setText(title + "   " + (n + low));
+            t.setText(timing ? HoldTime.label(key, n + low) : title + "   " + (n + low));
+            if (timing) b.setContentDescription(t.getText());
           }
 
           public void onStartTrackingTouch(SeekBar b) {}
@@ -612,11 +616,15 @@ public class Home extends Activity implements SensorEventListener {
       slider(l, "Зазор", "gap", 6, 2, 22);
       slider(l, "Плотность стекла", "solid", 235, 60, 255);
     } else if (page == 1) {
+      standTiming(l);
       slider(l, "Размер платформы", "base", 95, 40, 125);
       toggle(l, "Левитация", "float");
       toggle(l, "Перспектива при переносе", "depth");
       toggle(l, "Показывать платформу", "showBase");
-      l.addView(label("Вернуть скрытую стойку можно удержанием фона рабочего стола.", 13));
+      l.addView(
+          label(
+              "Чтобы вернуть стойку, проведите вправо от левого края и выберите «Вернуть стойку».",
+              13));
     } else if (page == 2) {
       choose(
           l,
@@ -667,15 +675,21 @@ public class Home extends Activity implements SensorEventListener {
     }
   }
 
-  void settings(boolean cube) {
-    if (cube) {
-      openHolo();
-      return;
-    }
-    desktopControls(sheet("Рабочий стол", false));
+  int appDelay() {
+    return HoldTime.millis(num(HoldTime.APP, 10));
+  }
+
+  int standDelay() {
+    return HoldTime.millis(num(HoldTime.STAND, 5));
+  }
+
+  void standTiming(LinearLayout l) {
+    slider(l, "", HoldTime.STAND, 5, 1, 10);
+    l.addView(label("Удерживайте нижнюю стойку до вибрации и потяните.", 13));
   }
 
   void tileControls(LinearLayout l) {
+    slider(l, "", HoldTime.APP, 10, 1, 10);
     choose(l, "Стиль куба", "material", "Голографический", "Графитовый");
     choose(l, "Обмен плиток", "swap", "А · Парение", "Б · Предварительный обмен");
     toggle(l, "Подсветка гнезда при переносе", "socketLight");
@@ -695,6 +709,7 @@ public class Home extends Activity implements SensorEventListener {
     section(l, "УПРАВЛЕНИЕ");
     choose(l, "Свайп от левого края", "pageStyle", "Соседняя страница", "Поверх экрана");
     action(l, "Куб, вращение и стойка", this::openHolo);
+    standTiming(l);
     section(l, "ПЛИТКИ");
     tileControls(l);
     {
@@ -753,6 +768,46 @@ public class Home extends Activity implements SensorEventListener {
     slider(l, "Затемнение", "dim", 75, 0, 210);
     slider(l, "Масштаб, %", "zoom", 100, 100, 180);
     slider(l, "Смещение", "pan", 50, 0, 100);
+  }
+
+  // Use the same delay as the cube while allowing GridView to intercept scrolling.
+  void timedPress(View v, Runnable action) {
+    v.setOnLongClickListener(
+        view -> {
+          action.run();
+          return true;
+        });
+    v.setOnTouchListener(
+        new View.OnTouchListener() {
+          float startX, startY;
+          boolean pending;
+          final Runnable fire =
+              () -> {
+                if (!pending || !v.isShown() || !v.isAttachedToWindow()) return;
+                pending = false;
+                v.setPressed(false);
+                v.performLongClick();
+              };
+
+          public boolean onTouch(View view, MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+              startX = e.getX();
+              startY = e.getY();
+              pending = true;
+              view.setPressed(true);
+              view.postDelayed(fire, appDelay());
+            } else if (a != MotionEvent.ACTION_MOVE
+                || Math.hypot(e.getX() - startX, e.getY() - startY) > dp(7)) {
+              boolean click = pending && a == MotionEvent.ACTION_UP;
+              pending = false;
+              view.removeCallbacks(fire);
+              view.setPressed(false);
+              if (click) view.performClick();
+            }
+            return true;
+          }
+        });
   }
 
   void drawer(String target) {
@@ -829,6 +884,16 @@ public class Home extends Activity implements SensorEventListener {
                         .setDuration(330 + i % 4 * 25);
                   });
             }
+            v.setOnClickListener(view -> grid.performItemClick(view, i, i));
+            timedPress(
+                v,
+                () -> {
+                  if (v.startDragAndDrop(
+                      ClipData.newPlainText("app", id),
+                      new View.DragShadowBuilder(v),
+                      new String[] {id, ""},
+                      0)) close();
+                });
             return v;
           }
         };
@@ -842,16 +907,6 @@ public class Home extends Activity implements SensorEventListener {
             close();
             desktop();
           }
-        });
-    grid.setOnItemLongClickListener(
-        (parent, v, i, n) -> {
-          String id = ids.get(i);
-          if (v.startDragAndDrop(
-              ClipData.newPlainText("app", id),
-              new View.DragShadowBuilder(v),
-              new String[] {id, ""},
-              0)) close();
-          return true;
         });
     query.addTextChangedListener(
         new TextWatcher() {
@@ -1023,11 +1078,7 @@ public class Home extends Activity implements SensorEventListener {
                 }
               } else launchSlot(k);
             });
-        view.setOnLongClickListener(
-            v -> {
-              edit(k);
-              return true;
-            });
+        timedPress(view, () -> edit(k));
       } else {
         int n = Integer.parseInt(id);
         AppWidgetProviderInfo info = manager.getAppWidgetInfo(n);
