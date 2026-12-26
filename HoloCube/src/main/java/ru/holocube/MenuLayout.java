@@ -1,37 +1,24 @@
 package ru.holocube;
 
-import static java.lang.Math.*;
-
 final class MenuLayout {
-  static final int CYLINDER = 0, WALL = 1, SPHERE = 2, GRID = 3, PAGE = 48;
+  static final int COLS = 4, ROWS = 5;
 
-  static int columns(int count) {
-    return min(16, max(8, (count + 3) / 4));
+  static int pages(int count, int rows) {
+    return Math.max(1, (count + COLS * rows - 1) / (COLS * rows));
   }
 
-  static double angle(int index, int count, int cols) {
-    int inRow = min(cols, count - index / cols * cols);
-    return (index % cols - (inRow - 1) / 2.0) * 2 * PI / (inRow <= 4 ? 12 : cols);
+  static int destination(int page, int count, float drag, float width, float velocity) {
+    int step =
+        Math.abs(velocity) > 650
+            ? (velocity < 0 ? 1 : -1)
+            : Math.abs(drag) > width * .20f ? (drag < 0 ? 1 : -1) : 0;
+    return Math.max(0, Math.min(count - 1, page + step));
   }
 
-  static int pages(int count) {
-    return max(1, (count + PAGE - 1) / PAGE);
-  }
-
-  // Equal area bands and the golden angle keep the polar caps usable.
-  static void sphere(float[] out, int i, int count, double yaw, double pitch) {
-    double y = (2 * i + 1.0) / count - 1;
-    if (count <= 4) y = count <= 2 ? 0 : (i < 2 ? -.39 : .39);
-    double radius = sqrt(1 - y * y);
-    double a = (i - count / 2) * 2.399963229728653 + yaw;
-    if (count <= 4) a = yaw + (count == 1 || count == 3 && i == 2 ? 0 : i % 2 == 0 ? -.48 : .48);
-    double z = radius * cos(a);
-    out[0] = (float) (radius * sin(a));
-    out[1] = (float) (y * cos(pitch) + z * sin(pitch));
-    out[2] = (float) (z * cos(pitch) - y * sin(pitch));
-  }
-
-  static float bend(float normalizedX) {
-    return normalizedX * normalizedX;
+  static String group(String id) {
+    if (id.startsWith("com.google.") || id.startsWith("com.android.vending/")) return "Google";
+    if (id.startsWith("com.samsung.") || id.startsWith("com.sec.android.")) return "Samsung";
+    if (id.startsWith("com.microsoft.")) return "Microsoft";
+    return null;
   }
 }
