@@ -9,6 +9,10 @@ import java.util.*;
 
 class Scene extends View {
   Home h;
+  boolean aligned, dragFace;
+  final FaceTurn faceTurn = new FaceTurn();
+  android.animation.ValueAnimator snap;
+  float preview;
   final Rotation rot = new Rotation();
   final Paint p = new Paint(7);
   final Matrix mat = new Matrix();
@@ -25,6 +29,7 @@ class Scene extends View {
     h = a;
     d = h.d;
     defaultAngle();
+    aligned = h.pref.getBoolean("aligned", false);
     if (h.pref.contains("qw")) {
       rot.w = h.f("qw", 1);
       rot.x = h.f("qx", 0);
@@ -41,9 +46,60 @@ class Scene extends View {
     rot.turn(-.50, 0, 0);
   }
 
+  void rotationMode(boolean lock) {
+    finishTurn();
+    aligned = lock;
+    vx = vy = 0;
+    if (lock) rot.copy(new Rotation());
+    save();
+    invalidate();
+  }
+
+  void finishTurn() {
+    if (snap != null) snap.end();
+    if (dragFace) {
+      faceTurn.settle(rot, 0, 1);
+      dragFace = false;
+    }
+  }
+
+  void settleFace(boolean cancel) {
+    dragFace = false;
+    double goal = faceTurn.target(cancel);
+    snap = android.animation.ValueAnimator.ofFloat(0, 1);
+    snap.setDuration(230);
+    snap.setInterpolator(new android.view.animation.DecelerateInterpolator());
+    snap.addUpdateListener(
+        a -> {
+          faceTurn.settle(rot, goal, (float) a.getAnimatedValue());
+          invalidate();
+        });
+    snap.addListener(
+        new android.animation.AnimatorListenerAdapter() {
+          public void onAnimationEnd(android.animation.Animator a) {
+            faceTurn.settle(rot, goal, 1);
+            snap = null;
+            save();
+          }
+        });
+    snap.start();
+  }
+
+  void edgeTurn(boolean left) {
+    if (aligned) {
+      finishTurn();
+      float sign = left ? -1 : 1;
+      faceTurn.begin(rot, sign, 0);
+      faceTurn.drag(rot, sign, 0, .4f);
+      settleFace(false);
+    } else rot.turn(0, left ? -.055 : .055, 0);
+  }
+
   void save() {
+    if (dragFace || snap != null) return;
     h.pref
         .edit()
+        .putBoolean("aligned", aligned)
         .putFloat("qw", (float) rot.w)
         .putFloat("qx", (float) rot.x)
         .putFloat("qy", (float) rot.y)
@@ -296,7 +352,7 @@ class Scene extends View {
         vx *= exp(-5 * dt);
         vy *= exp(-5 * dt);
         if (abs(vx) + abs(vy) <= .03f) save();
-      } else if (!h.on("manual")) rot.turn(0, .21f * dt, 0);
+      } else if (!aligned && !h.on("manual")) rot.turn(0, .21f * dt, 0);
     }
     h.wall(c, W, H, p);
     dock = H - 44 * d;
@@ -312,7 +368,16 @@ class Scene extends View {
     B = limit(fy * H, min(dock - 43 * d - R * .3f, lift + S * 1.8f), dock - 43 * d - R * .3f);
     Y = B - lift + (h.on("float") ? d * 3 * (float) sin(t * 1.75) : 0);
     color = h.tint();
-    if (h.on("clock") && Y - S * 1.74f > 105 * d) {
+    if (preview > 0) {
+      c.drawColor(alpha(0x040a21, (int) (preview * 108)));
+      c.save();
+      float height = H - h.holoHeight;
+      float factor = Math.min(1, (height - 12 * d) / (W * 1.14f));
+      c.translate((W * .5f - X) * preview, (height * .5f - (B + Y - S * 1.47f) * .5f) * preview);
+      float zoom = 1 + (factor - 1) * preview;
+      c.scale(zoom, zoom, X, (B + Y - S * 1.47f) * .5f);
+    }
+    if (preview == 0 && h.on("clock") && Y - S * 1.74f > 105 * d) {
       if (minute != System.currentTimeMillis() / 60000) {
         minute = System.currentTimeMillis() / 60000;
         time = android.text.format.DateFormat.getTimeFormat(h).format(new Date());
@@ -323,6 +388,10 @@ class Scene extends View {
     }
     if (h.on("showBase")) base(c);
     cube(c);
+    if (preview > 0) {
+      c.restore();
+      return;
+    }
     fill(alpha(0x111429, h.num("dockAlpha", 181)));
     c.drawRoundRect(8 * d, dock - 33 * d, W - 8 * d, dock + 33 * d, 27 * d, 27 * d, p);
     line(alpha(color, 142), d);
@@ -341,7 +410,7 @@ class Scene extends View {
   }
 
   String mode;
-  float x0, y0, x1, y1, dist, angle, scale;
+  float x0, y0, x1, y1, angle;
   boolean moved, multi, stop;
   long prev;
   Runnable hold =
@@ -358,7 +427,12 @@ class Scene extends View {
   public boolean onTouchEvent(MotionEvent e) {
     int a = e.getActionMasked();
     float x = e.getX(), y = e.getY();
+    if (h.holoOpen) {
+      if (a == MotionEvent.ACTION_DOWN) h.dismissHolo();
+      return true;
+    }
     if (a == 0) {
+      finishTurn();
       mode = hit(x, y);
       stop = abs(vx) + abs(vy) > .15f;
       vx = vy = 0;
@@ -375,15 +449,11 @@ class Scene extends View {
       removeCallbacks(hold);
       moved = multi = true;
       float dx = e.getX(1) - x, dy = e.getY(1) - y;
-      float l = (float) hypot(dx, dy), ang = (float) atan2(dy, dx);
-      if (a == 5) {
-        dist = max(1, l);
-        scale = h.num("size", 86);
-        vx = vy = 0;
-      }
-      if (a == 2 && dist > 0) {
+      float ang = (float) atan2(dy, dx);
+      vx = vy = 0;
+      if (a == 2 && !aligned && mode.startsWith("C")) {
         rot.turn(0, 0, ang - angle);
-        h.set("size", (int) limit(scale * l / dist, 35, 100));
+        invalidate();
       }
       angle = ang;
       return true;
@@ -401,6 +471,13 @@ class Scene extends View {
             .apply();
       } else if (mode.startsWith("C")) {
         float k = h.num("speed", 65) * .015f / S, dx = (x - x1) * k, dy = (y1 - y) * k;
+        if (aligned) {
+          if (!dragFace) faceTurn.begin(rot, x - x0, y - y0);
+          dragFace = true;
+          faceTurn.drag(rot, x - x0, y - y0, k);
+          invalidate();
+          return true;
+        }
         rot.turn(dy, dx, 0);
         float rate = 1000f / max(12, e.getEventTime() - prev);
         vx = limit(dx * rate, -7, 7);
@@ -415,7 +492,8 @@ class Scene extends View {
       removeCallbacks(hold);
       String key = mode;
       mode = null;
-      save();
+      if (dragFace) settleFace(a == 3 || multi);
+      else save();
       invalidate();
       if (!h.on("inertia") || e.getEventTime() - prev > 65 || a == 3) vx = vy = 0;
       if (a == 1 && !multi) {

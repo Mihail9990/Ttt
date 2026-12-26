@@ -4,6 +4,13 @@ package ru.holocube;
 class Rotation {
   double w = 1, x, y, z;
 
+  void copy(Rotation other) {
+    w = other.w;
+    x = other.x;
+    y = other.y;
+    z = other.z;
+  }
+
   void turn(double a, double b, double c) {
     double angle = Math.sqrt(a * a + b * b + c * c);
     if (angle == 0) return;
