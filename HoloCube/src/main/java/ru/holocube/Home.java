@@ -388,7 +388,10 @@ public class Home extends Activity implements SensorEventListener {
   void toggle(LinearLayout l, String name, String key) {
     Switch s = new Switch(this);
     s.setText(name);
-    s.setChecked(key.equals("autoSpin") ? pref.getBoolean(key, false) : on(key));
+    s.setChecked(
+        (key.equals("autoSpin") || key.equals("snapFaces"))
+            ? pref.getBoolean(key, false)
+            : on(key));
     s.setPadding(dp(10), 0, dp(10), 0);
     s.setOnCheckedChangeListener(
         (v, b) -> {
@@ -599,6 +602,9 @@ public class Home extends Activity implements SensorEventListener {
       toggle(l, "Лучи", "rays");
       toggle(l, "Частицы", "particles");
     } else {
+      toggle(l, "Автовыравнивание граней", "snapFaces");
+      slider(l, "Скорость доводки", "snapSpeed", 50, 0, 100);
+      slider(l, "Плавность", "snapSmooth", 60, 0, 100);
       slider(l, "Чувствительность", "speed", 65, 20, 125);
       slider(l, "Сила инерции", "power", on("inertia") ? 80 : 0, 0, 150);
       slider(l, "Замедление", "brake", 35, 0, 100);

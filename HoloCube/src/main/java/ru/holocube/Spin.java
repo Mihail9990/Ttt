@@ -72,6 +72,14 @@ final class Spin {
   }
 
   void release(long now, int power, int brake) {
+    release(now, power, brake, false);
+  }
+
+  boolean slowing() {
+    return wx * wx + wy * wy + wz * wz < .09;
+  }
+
+  void release(long now, int power, int brake, boolean snap) {
     stop();
     if (count < 2 || power <= 0) return;
     int i = (count - 1) % samples.length;
@@ -86,7 +94,7 @@ final class Spin {
         b = (y - samples[i][1]) * rate,
         c = (z - samples[i][2]) * rate;
     double speed = sqrt(a * a + b * b + c * c);
-    if (speed < 1.3) return;
+    if (speed < (snap ? 3.0 : 1.3)) return;
     double scale = min(27, (speed - 1.3) * power / 65.0) / speed;
     wx = a * scale;
     wy = b * scale;

@@ -54,7 +54,22 @@ class Scene extends View {
     invalidate();
   }
 
+  FaceAlignment alignment;
+
+  boolean snapEnabled() {
+    return h.pref.getBoolean("snapFaces", false);
+  }
+
+  void settle(long now) {
+    spin.stop();
+    if (snapEnabled()) {
+      alignment = new FaceAlignment(rot, now, h.num("snapSpeed", 50), h.num("snapSmooth", 60));
+      postInvalidateOnAnimation();
+    } else save();
+  }
+
   void finishTurn() {
+    alignment = null;
     spin.stop();
     autoTurning = false;
   }
@@ -314,9 +329,14 @@ class Scene extends View {
     last = now;
     if (mode == null && h.panel == null && h.moving == null) {
       t += dt;
-      if (spin.active()) {
+      if (alignment != null) {
+        if (alignment.advance(rot, now)) {
+          alignment = null;
+          save();
+        }
+      } else if (spin.active()) {
         spin.advance(rot, now);
-        if (!spin.active()) save();
+        if (!spin.active() || (snapEnabled() && spin.slowing())) settle(now);
       } else if (h.pref.getBoolean("autoSpin", false)) {
         autoTurning = true;
         rot.turn(0, h.num("autoSpeed", 20) * .01f * dt, 0);
@@ -373,7 +393,7 @@ class Scene extends View {
               || h.pref.getBoolean("autoSpin", false)
               || spin.active()
               || !h.on("static");
-      if (spin.active() && h.panel == null) postInvalidateOnAnimation();
+      if ((spin.active() || alignment != null) && h.panel == null) postInvalidateOnAnimation();
       else postInvalidateDelayed(h.panel != null ? 250 : mode != null ? 16 : anim ? 33 : 1000);
     }
   }
@@ -403,7 +423,7 @@ class Scene extends View {
     if (a == 0) {
       mode = hit(x, y);
       boolean cubeTouch = mode.startsWith("C");
-      stop = cubeTouch && (spin.active() || autoTurning);
+      stop = cubeTouch && (spin.active() || autoTurning || alignment != null);
       if (cubeTouch && h.pref.getBoolean("autoSpin", false))
         h.pref.edit().putBoolean("autoSpin", false).apply();
       finishTurn();
@@ -460,9 +480,14 @@ class Scene extends View {
         moved = true;
         spin.drag(rot, x - x0, y - y0, e.getEventTime());
         spin.release(
-            e.getEventTime(), h.num("power", h.on("inertia") ? 80 : 0), h.num("brake", 35));
+            e.getEventTime(),
+            h.num("power", h.on("inertia") ? 80 : 0),
+            h.num("brake", 35),
+            snapEnabled());
       }
-      save();
+      if (a == MotionEvent.ACTION_UP && key.startsWith("C") && (moved || stop) && !spin.active())
+        settle(SystemClock.uptimeMillis());
+      else save();
       invalidate();
       if (a == 1 && !multi) {
         if (!moved && h.moving != null) {
