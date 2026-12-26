@@ -203,6 +203,7 @@ public class Home extends Activity implements SensorEventListener {
 
   protected void onPause() {
     active = false;
+    scene.tiles.complete();
     scene.cancelGesture();
     if (side.page != null) close();
     sensor.unregisterListener(this);
@@ -213,6 +214,7 @@ public class Home extends Activity implements SensorEventListener {
 
   protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
+    scene.tiles.complete();
     scene.cancelGesture();
     close();
   }
@@ -223,6 +225,7 @@ public class Home extends Activity implements SensorEventListener {
       return;
     }
     if (!scene.tiles.idle()) {
+      scene.tiles.complete();
       scene.cancelGesture();
       return;
     }
@@ -366,7 +369,7 @@ public class Home extends Activity implements SensorEventListener {
     TextView b = label(s, 16);
     b.setMinHeight(dp(49));
     b.setGravity(Gravity.CENTER_VERTICAL);
-    b.setBackground(glass(0x22a2c2ff, 0x3051ceff));
+    b.setBackground(Prism.glass(this, 0x453d5b83, 0x60111934, 0x445a9ac4, 14));
     b.setOnClickListener(v -> run.run());
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
     lp.bottomMargin = dp(6);
@@ -472,11 +475,20 @@ public class Home extends Activity implements SensorEventListener {
     panel.setBackground(glass(0xf5081022, 0x883acdff));
     panel.setClickable(true);
     LinearLayout bar = box(true);
-    bar.addView(label(title, 21), new LinearLayout.LayoutParams(0, -2, 1));
+    bar.addView(new Prism(this), dp(40), dp(40));
+    TextView heading = label(title, 20);
+    heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    heading.setLetterSpacing(.015f);
+    bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
     TextView exit = label("✕", 20);
     exit.setOnClickListener(v -> onBackPressed());
     bar.addView(exit);
     panel.addView(bar);
+    View rule = new View(this);
+    rule.setBackground(
+        new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT, new int[] {0x0031caff, tint(), 0x0031caff}));
+    panel.addView(rule, -1, dp(1));
     int height = full ? -1 : Math.max(dp(180), (int) (scene.getHeight() * .48));
     root.addView(panel, new FrameLayout.LayoutParams(-1, height, Gravity.BOTTOM));
     if (full) return panel;
@@ -670,11 +682,23 @@ public class Home extends Activity implements SensorEventListener {
     slider(l, "Скорость анимаций, %", "motion", 100, 50, 180);
   }
 
+  void section(LinearLayout l, String title) {
+    TextView t = label(title, 12);
+    t.setLetterSpacing(.12f);
+    t.setTextColor(0xff96defd);
+    t.setTypeface(Typeface.DEFAULT_BOLD);
+    t.setPadding(dp(9), dp(17), 0, dp(9));
+    l.addView(t);
+  }
+
   void desktopControls(LinearLayout l) {
+    section(l, "УПРАВЛЕНИЕ");
     choose(l, "Свайп от левого края", "pageStyle", "Соседняя страница", "Поверх экрана");
     action(l, "Куб, вращение и стойка", this::openHolo);
+    section(l, "ПЛИТКИ");
     tileControls(l);
     {
+      section(l, "РАБОЧИЙ СТОЛ");
       action(l, "Интерьеры и обои", this::gallery);
       action(l, "Все приложения", () -> drawer(null));
       action(l, "Добавить виджет", this::widget);
@@ -734,13 +758,24 @@ public class Home extends Activity implements SensorEventListener {
   void drawer(String target) {
     LinearLayout l = sheet(target == null ? "Приложения" : "Выберите приложение", true);
     EditText query = new EditText(this);
-    query.setHint("Поиск");
+    panel.setBackground(Prism.glass(this, 0xeb172b47, 0xf3070c20, 0x6658bcec, 24));
+    query.setHint("Поиск приложений");
+    query.setHintTextColor(0xff9eb8d6);
+    query.setTextColor(Color.WHITE);
+    query.setTextSize(16);
+    query.setBackground(glass(0x80101b33, 0x5076d8fa));
+    query.setPadding(dp(18), 0, dp(14), 0);
     query.setSingleLine();
-    l.addView(query, -1, dp(54));
+    LinearLayout.LayoutParams search = new LinearLayout.LayoutParams(-1, dp(47));
+    search.topMargin = dp(14);
+    search.bottomMargin = dp(17);
+    l.addView(query, search);
     GridView grid = new GridView(this);
     panel.setTag(grid);
     grid.setNumColumns(4);
-    grid.setVerticalSpacing(dp(9));
+    grid.setVerticalSpacing(dp(10));
+    grid.setHorizontalSpacing(dp(8));
+    grid.setVerticalScrollBarEnabled(false);
     l.addView(grid, -1, -1);
     ArrayList<String> ids = new ArrayList<>(names.keySet());
     int style = num("menu", 0);
@@ -769,7 +804,9 @@ public class Home extends Activity implements SensorEventListener {
           public View getView(int i, View old, ViewGroup parent) {
             String id = ids.get(i);
             TextView v = label(names.get(id), 12);
-            v.setPadding(0, dp(6), 0, dp(4));
+            v.setPadding(dp(3), dp(10), dp(3), dp(9));
+            v.setBackground(Prism.glass(Home.this, 0x98506a90, 0xb40d142a, 0x6682bad4, 16));
+            v.setTextColor(0xffebf6ff);
             v.setGravity(Gravity.CENTER);
             v.setSingleLine();
             v.setEllipsize(TextUtils.TruncateAt.END);
@@ -884,19 +921,19 @@ public class Home extends Activity implements SensorEventListener {
         .apply();
   }
 
-  long edge;
-
   boolean drag(DragEvent e) {
     if (!(e.getLocalState() instanceof String[])) return false;
     float x = e.getX(), y = e.getY();
     if (e.getAction() == DragEvent.ACTION_DRAG_LOCATION) {
-      long now = SystemClock.uptimeMillis();
-      if (now - edge > 28 && Math.abs(y - scene.Y) < scene.S * 2) {
-        if (x < dp(33) || x > scene.W - dp(33)) {
-          scene.edgeTurn(x < dp(33));
-          edge = now;
-        }
-      }
+      if (!scene.externalDrag) scene.finishTurn();
+      scene.externalDrag = true;
+      scene.externalX = x;
+      scene.externalY = y;
+      scene.invalidate();
+    } else if (e.getAction() == DragEvent.ACTION_DRAG_ENDED
+        || e.getAction() == DragEvent.ACTION_DRAG_EXITED
+        || e.getAction() == DragEvent.ACTION_DROP) {
+      scene.endEdge();
     }
     if (e.getAction() != DragEvent.ACTION_DROP) return true;
     String[] data = (String[]) e.getLocalState();

@@ -15,7 +15,7 @@ final class LayoutOrder {
       for (int row = 0; row < n; row++)
         for (int col = 0; col < n; col++) {
           int local = face == 0 ? (n - 1 - col) * n + row : row * n + col;
-          cells[face * n * n + local] = apps.get(next++ % apps.size());
+          cells[TileProjection.index(face, local, n)] = apps.get(next++ % apps.size());
         }
     }
     return cells;

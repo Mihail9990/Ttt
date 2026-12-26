@@ -17,8 +17,8 @@ final class TileDrag {
   final Home h;
   Scene.Cell source, target;
   boolean dragging, dropping;
-  float x, y, lean, elapsed, duration, extract, edgeTime;
-  int edge;
+  float x, y, lean, elapsed, duration, extract;
+
   LinearLayout menu;
   final Scene.Cell[] near = new Scene.Cell[4];
   final ArrayList<Scene.Cell> raised = new ArrayList<>();
@@ -33,7 +33,8 @@ final class TileDrag {
   }
 
   void begin(String key) {
-    source = s.pool.get(Integer.parseInt(key.substring(1)));
+    int index = Integer.parseInt(key.substring(1));
+    source = key.startsWith("D") ? s.quick[index] : s.pool.get(index);
     x = s.x0;
     y = s.y0;
     extract = lean = 0;
@@ -53,8 +54,8 @@ final class TileDrag {
     if (menu != null) h.close();
     source = target = null;
     dragging = dropping = false;
-    edge = 0;
-    edgeTime = 0;
+    s.endEdge();
+    for (Scene.Cell shortcut : s.quick) shortcut.motion.travel = 0;
     for (Scene.Cell cell : s.pool) cell.motion.travel = 0;
     s.invalidate();
   }
@@ -154,7 +155,8 @@ final class TileDrag {
         });
     option(l, "⇄   Заменить", () -> h.drawer(key));
     option(l, "＋   На рабочий стол", () -> h.add(id, h.dp(48), h.dp(145)));
-    option(l, "−   Убрать с куба", () -> h.put(key, ""));
+    option(
+        l, key.startsWith("D") ? "−   Убрать с панели" : "−   Убрать с куба", () -> h.put(key, ""));
     option(
         l,
         "×   Удалить приложение",
@@ -201,6 +203,8 @@ final class TileDrag {
   }
 
   Scene.Cell find() {
+    Scene.Cell shortcut = s.quickAt(x, y);
+    if (shortcut != null) return shortcut == source ? null : shortcut;
     for (Scene.Cell cell : s.cells) if (cell != source && cell.contains(x, y)) return cell;
     return null;
   }
@@ -214,15 +218,6 @@ final class TileDrag {
     if (dropping) {
       elapsed += ms;
       return;
-    }
-    int direction = x < s.d * 26 ? -1 : x > s.W - s.d * 26 ? 1 : 0;
-    if (edge != direction) {
-      edge = direction;
-      edgeTime = 0;
-    }
-    edgeTime += ms;
-    if (edge != 0 && edgeTime > 360 && abs(y - s.Y) < s.S * 1.8f) {
-      s.rot.turn(0, edge * min(ms, 32) * .00165, 0);
     }
     target = find();
     for (Scene.Cell cell : s.cells) {
@@ -263,6 +258,7 @@ final class TileDrag {
     float scale = 1 + z * .09f;
     // Keep the hovering tile clear of the one under the pointer.
     float hover = TileMotion.smooth(max(0, cell.motion.lift * 2 - 1));
+    if (cell.key.startsWith("D")) dy = -pitch * .4f * z;
     if (cell != source && hover > 0) {
       float side = cell.cx < s.X ? -1 : 1;
       if (cell.cx + side * pitch * 1.6f > s.W || cell.cx + side * pitch * 1.6f < 0) side = -side;
@@ -331,18 +327,21 @@ final class TileDrag {
     c.rotate(lean, px, py);
     s.tile(c, source, quad);
     c.restore();
-    if (progress() >= 1) {
-      if (target != null) {
-        h.pref
-            .edit()
-            .putString(source.key, h.slot(target.key))
-            .putString(target.key, h.slot(source.key))
-            .apply();
-        s.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        target.motion.lift = target.motion.travel = 0;
-      }
-      source.motion.lift = 0;
-      cancel();
+    if (progress() >= 1) complete();
+  }
+
+  void complete() {
+    if (!dropping) return;
+    if (target != null) {
+      h.pref
+          .edit()
+          .putString(source.key, h.slot(target.key))
+          .putString(target.key, h.slot(source.key))
+          .apply();
+      s.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+      target.motion.lift = target.motion.travel = 0;
     }
+    source.motion.lift = 0;
+    cancel();
   }
 }

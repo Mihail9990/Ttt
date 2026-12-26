@@ -31,7 +31,13 @@ final class SettingsPage {
     LinearLayout l = h.sheet("Настройки HoloCube", false);
     page = h.panel;
     page.setLayoutParams(new FrameLayout.LayoutParams((int) width, -1));
-    page.setBackground(h.glass(overlay ? 0xc7091329 : 0xff091329, 0x604bb6dd));
+    page.setBackground(
+        Prism.glass(
+            h,
+            overlay ? 0xce142b48 : 0xff142b48,
+            overlay ? 0xd5060a1d : 0xff060a1d,
+            0x7066c8f5,
+            24));
     h.desktopControls(l);
     slide(0);
   }

@@ -17,7 +17,7 @@ class Scene extends View {
   final Paint p = new Paint(7);
   final Matrix mat = new Matrix();
   final ArrayList<Cell> cells = new ArrayList<>(), pool = new ArrayList<>();
-  final float[] unit = {-1, -1, 1, -1, 1, 1, -1, 1};
+  final float[] unit = TileProjection.UNIT;
   String time = "", date = "";
   long minute = -1;
   float W, H, X, Y, B, S, R, d, dock, t;
@@ -76,9 +76,36 @@ class Scene extends View {
     autoTurning = false;
   }
 
-  void edgeTurn(boolean left) {
-    rot.turn(0, left ? -.055 : .055, 0);
+  final DragEdge boundary = new DragEdge();
+  boolean externalDrag, turned;
+  float externalX, externalY;
+
+  void rotateAtEdge(float x, float y, float ms) {
+    if (y >= dock - 35 * d || y < 0 || x < 0 || x > W) {
+      boundary.reset();
+      return;
+    }
+    boundary.begin(X, Y, x, y);
+    for (Cell cell : cells) boundary.include(cell.q);
+    if (boundary.advance(rot, ms)) turned = true;
+    postInvalidateOnAnimation();
+  }
+
+  void endEdge() {
+    boundary.reset();
+    externalDrag = false;
+    if (turned) settle(SystemClock.uptimeMillis());
+    turned = false;
     invalidate();
+  }
+
+  final Cell[] quick = {
+    new Cell("D0"), new Cell("D1"), new Cell("D2"), new Cell("D3"), new Cell("D4")
+  };
+
+  Cell quickAt(float x, float y) {
+    if (y < dock - 35 * d || y > dock + 35 * d || x < 0 || x >= W) return null;
+    return quick[(int) limit((x - 12 * d) / (W - 24 * d) * 5, 0, 4)];
   }
 
   void save() {
@@ -126,6 +153,97 @@ class Scene extends View {
     c.drawCircle(x, y, r, p);
   }
 
+  void drawBar(Canvas c) {
+    float left = 12 * d, right = W - left, top = dock - 33 * d, bottom = dock + 33 * d;
+    int a = h.num("dockAlpha", 181);
+    fill(-1);
+    p.setShader(
+        new LinearGradient(
+            0,
+            top,
+            0,
+            bottom,
+            new int[] {alpha(0x374761, a), alpha(0x0c162c, a), alpha(0x102441, a)},
+            null,
+            Shader.TileMode.CLAMP));
+    c.drawRoundRect(left, top, right, bottom, 33 * d, 33 * d, p);
+    line(-1, 1.2f * d);
+    p.setShader(
+        new LinearGradient(
+            left,
+            top,
+            right,
+            bottom,
+            new int[] {0xafffffff, alpha(color, 195), 0x667391aa, alpha(color, 215), 0xafffffff},
+            null,
+            Shader.TileMode.CLAMP));
+    c.drawRoundRect(left, top, right, bottom, 33 * d, 33 * d, p);
+    for (int i = 0; i < 5; i++) {
+      Cell cell = quick[i];
+      float r = min((right - left) * .082f, d * h.num("dock", 24));
+      cell.cx = left + (right - left) * (i + .5f) / 5;
+      cell.cy = dock;
+      for (int j = 0; j < 8; j += 2) {
+        cell.q[j] = cell.cx + r * unit[j];
+        cell.q[j + 1] = dock + r * unit[j + 1];
+      }
+      cell.hue = color;
+      if (h.on("glow")) {
+        Bitmap icon = h.icons.get(h.slot(cell.key));
+        int tint = icon == null ? color : icon.getPixel(icon.getWidth() / 3, icon.getHeight() / 3);
+        c.save();
+        c.translate(cell.cx, bottom);
+        c.scale(1, .34f);
+        light(c, 0, 0, r * 1.42f, alpha(tint, 116));
+        c.restore();
+      }
+    }
+  }
+
+  void beam(Canvas c, float r) {
+    float top = Y + .12f * S, lower = B - .04f * r;
+    float width = 1.42f * S;
+    Path cone = new Path();
+    cone.moveTo(X - width, top);
+    cone.lineTo(X + width, top);
+    cone.lineTo(X + .43f * r, lower);
+    cone.quadTo(X, lower + .15f * r, X - .43f * r, lower);
+    cone.close();
+    fill(-1);
+    p.setShader(
+        new LinearGradient(
+            X,
+            top,
+            X,
+            B,
+            new int[] {alpha(color, 0), alpha(color, 46), alpha(color, 99), 0xb8b8faff},
+            new float[] {0, .48f, .9f, 1},
+            Shader.TileMode.CLAMP));
+    c.drawPath(cone, p);
+    c.save();
+    c.clipPath(cone);
+    for (int i = -15; i <= 15; i++) {
+      float k = i / 15f;
+      int strength = abs(i) == 15 ? 210 : i % 5 == 0 ? 94 : 34;
+      line(-1, d * (abs(i) == 15 ? 2 : .65f));
+      p.setShader(
+          new LinearGradient(
+              X, top, X, B, alpha(color, 0), alpha(color, strength), Shader.TileMode.CLAMP));
+      c.drawLine(X + k * width, top, X + k * r * .43f, lower, p);
+    }
+    for (int i = 0; i < 4; i++) {
+      float phase = (i + t * .48f) % 4 / 4, rad = .43f * r + (width - .43f * r) * phase;
+      line(alpha(color, (int) (64 * (1 - phase))), .7f * d);
+      c.drawOval(
+          X - rad,
+          lower - (lower - top) * phase - rad * .16f,
+          X + rad,
+          lower - (lower - top) * phase + rad * .16f,
+          p);
+    }
+    c.restore();
+  }
+
   void base(Canvas c) {
     float r = R;
     if (h.on("glow")) {
@@ -135,22 +253,18 @@ class Scene extends View {
       light(c, 0, 0, 1.40f * r, alpha(color, 175));
       c.restore();
     }
-    if (h.on("rays")) {
-      Path cone = new Path();
-      cone.moveTo(X - .34f * r, B);
-      cone.lineTo(X - S * 1.3f, Y);
-      cone.lineTo(X + S * 1.3f, Y);
-      cone.lineTo(X + .34f * r, B);
-      cone.close();
-      fill(-1);
-      p.setShader(new LinearGradient(X, B, X, Y, alpha(color, 176), 0, Shader.TileMode.CLAMP));
-      c.drawPath(cone, p);
-      for (int i = -9; i <= 9; i++) {
-        float k = i / 9f;
-        line(alpha(color, 60), d * .7f);
-        p.setShader(new LinearGradient(X, B, X, Y, alpha(color, 155), 0, Shader.TileMode.CLAMP));
-        c.drawLine(X + k * r * .32f, B, X + k * S * 1.25f, Y, p);
-      }
+    if (h.on("rays")) beam(c, r);
+    if (h.on("glow")) {
+      c.save();
+      c.translate(X, B + r * .29f);
+      c.scale(1, .19f);
+      light(c, 0, 0, 1.20f * r, alpha(color, 164));
+      c.restore();
+      c.save();
+      c.translate(X, B + r * .26f);
+      c.scale(.35f, 1);
+      light(c, 0, 0, .55f * r, alpha(color, 106));
+      c.restore();
     }
     if (h.on("particles"))
       for (int i = 0; i < 34; i++) {
@@ -174,6 +288,10 @@ class Scene extends View {
             Shader.TileMode.CLAMP));
     c.drawCircle(0, .40f, 1, p);
     c.drawRect(-1, 0, 1, .4f, p);
+    line(0xff040a17, .042f);
+    c.drawArc(-.98f, -.68f, .98f, 1.32f, 0, 180, false, p);
+    line(color, .034f);
+    for (int i = 0; i < 3; i++) c.drawArc(-1, -.68f, 1, 1.32f, 23 + 60 * i, 14, false, p);
     line(color, .025f);
     c.drawArc(-1, -.6f, 1, 1.4f, 0, 180, false, p);
     fill(0xff09112b);
@@ -184,10 +302,22 @@ class Scene extends View {
       line(a > .95f ? 0xffe6efff : color, .013f);
       c.drawCircle(0, 0, a, p);
     }
+    for (int j = 0; j < 72; j++) {
+      line(alpha(color, j % 6 == 0 ? 220 : 123), j % 6 == 0 ? .052f : .023f);
+      c.drawArc(-.845f, -.845f, .845f, .845f, 5 * j, j % 6 == 0 ? 2 : .65f, false, p);
+    }
+    line(0xafddffff, .019f);
+    for (int j = 0; j < 3; j++) c.drawArc(-.65f, -.65f, .65f, .65f, j * 120 - t * 18, 54, false, p);
     line(-1, .018f);
     c.drawArc(-.84f, -.84f, .84f, .84f, t * 42, 89, false, p);
     light(c, 0, 0, .81f, color);
     light(c, 0, 0, .4f, -1);
+    c.restore();
+    c.save();
+    c.translate(X, B);
+    c.scale(1, .23f);
+    light(c, 0, 0, .84f * r, alpha(color, 170));
+    light(c, 0, 0, .34f * r, 0xffefffff);
     c.restore();
     light(c, X, B, .42f * r, alpha(color, 130));
     if (h.on("glow")) {
@@ -200,7 +330,7 @@ class Scene extends View {
   }
 
   class Cell {
-    String key;
+    final String key;
     int hue;
     float cx, cy, nx, ny, distance;
     final TileMotion motion = new TileMotion();
@@ -223,7 +353,8 @@ class Scene extends View {
   }
 
   String hit(float x, float y) {
-    if (y > dock - 35 * d) return "D" + (int) limit(x / W * 5, 0, 4);
+    Cell shortcut = quickAt(x, y);
+    if (shortcut != null) return shortcut.key;
     for (Cell cell : cells) if (cell.contains(x, y)) return cell.key;
     if (h.on("showBase") && abs(x - X) <= R + 8 * d && abs(y - B) < max(24 * d, R * .29f))
       return "base";
@@ -231,26 +362,25 @@ class Scene extends View {
   }
 
   void cube(Canvas c, float delta) {
+    if (externalDrag) rotateAtEdge(externalX, externalY, delta);
+    else if (tiles.dragging && !tiles.dropping) rotateAtEdge(tiles.x, tiles.y, delta);
     cells.clear();
     int n = h.num("grid", 3);
     float[][] axes = rot.axes();
     for (int face = 0; face < 6; face++) {
       int axis = face / 2, sg = face % 2 == 0 ? 1 : -1;
-      float[] normal = axes[axis], u = axes[(axis + 1) % 3], v = axes[(axis + 2) % 3];
-      if (normal[2] * sg <= .126f) continue;
+      float[] normal = axes[axis];
+      boolean visible = normal[2] * sg > .126f;
       for (int i = 0; i < n * n; i++) {
-        int index = face * n * n + i;
+        int index = TileProjection.index(face, i, n);
+        if (!visible
+            && (tiles.source == null || index >= pool.size() || pool.get(index) != tiles.source))
+          continue;
         while (pool.size() <= index) pool.add(new Cell("C" + pool.size()));
         Cell cell = pool.get(index);
-        cells.add(cell);
+        if (visible) cells.add(cell);
         float[] q = cell.q;
-        for (int j = 0; j < 8; j += 2) {
-          float a = (2 * (i % n) + 1 + unit[j]) / n - 1,
-              b = (2 * (i / n) + 1 + unit[j + 1]) / n - 1;
-          float m = S / (1 - (sg * normal[2] + a * u[2] + b * v[2]) / 8);
-          q[j] = X + m * (sg * normal[0] + a * u[0] + b * v[0]);
-          q[j + 1] = Y + m * (sg * normal[1] + a * u[1] + b * v[1]);
-        }
+        TileProjection.project(q, axes, index, n, X, Y, S);
         cell.cx = (q[0] + q[2] + q[4] + q[6]) / 4;
         cell.cy = (q[1] + q[3] + q[5] + q[7]) / 4;
         cell.nx = normal[0] * sg;
@@ -263,7 +393,17 @@ class Scene extends View {
     }
     float ms = delta * h.num("motion", 100) / 100f, pitch = 2 * S / n;
     graphite = h.num("material", 0) == 1;
+    if (preview == 0) drawBar(c);
     tiles.frame(ms);
+    if (preview == 0)
+      for (Cell shortcut : quick) {
+        tiles.prepare(shortcut, ms, pitch);
+        if (!tiles.raised.contains(shortcut)) tile(c, shortcut, shortcut.q);
+        else {
+          line(alpha(color, 190), 1.4f * d);
+          c.drawCircle(shortcut.cx, shortcut.cy, min(W * .082f, 29 * d), p);
+        }
+      }
     for (Cell cell : cells) {
       tiles.prepare(cell, ms, pitch);
       if (!mat.setPolyToPoly(unit, 0, cell.q, 0, 4)) continue;
@@ -324,6 +464,10 @@ class Scene extends View {
           Shader.TileMode.CLAMP);
 
   void tile(Canvas c, Cell cell, float[] q) {
+    if (cell.key.startsWith("D") && q == cell.q) {
+      icon(c, h.slot(cell.key), cell.cx, cell.cy, (q[2] - q[0]) * .5f);
+      return;
+    }
     if (!mat.setPolyToPoly(unit, 0, q, 0, 4)) return;
     int hue = cell.hue;
     float r = h.num("round", 29) * .01f, g = 1 - h.num("gap", 6) * .01f;
@@ -410,7 +554,7 @@ class Scene extends View {
     long now = SystemClock.uptimeMillis();
     float dt = min(.05f, (now - last) * .001f);
     last = now;
-    if (mode == null && h.panel == null && h.moving == null && tiles.idle()) {
+    if (mode == null && h.panel == null && h.moving == null && tiles.idle() && !externalDrag) {
       t += dt;
       if (alignment != null) {
         if (alignment.advance(rot, now)) {
@@ -463,12 +607,6 @@ class Scene extends View {
       c.restore();
       return;
     }
-    fill(alpha(0x111429, h.num("dockAlpha", 181)));
-    c.drawRoundRect(8 * d, dock - 33 * d, W - 8 * d, dock + 33 * d, 27 * d, 27 * d, p);
-    line(alpha(color, 142), d);
-    c.drawRoundRect(8 * d, dock - 33 * d, W - 8 * d, dock + 33 * d, 27 * d, 27 * d, p);
-    for (int i = 0; i < 5; i++)
-      icon(c, h.slot("D" + i), W * (i + .5f) / 5, dock, min(W * .078f, d * h.num("dock", 24)));
     if (isShown() && h.active) {
       boolean anim =
           h.on("float")
@@ -493,7 +631,8 @@ class Scene extends View {
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if (key.equals("base")) h.settings(true);
         else if (key.isEmpty()) h.settings(false);
-        else if (key.startsWith("C") && h.names.containsKey(h.slot(key))) tiles.begin(key);
+        else if ((key.startsWith("C") || key.startsWith("D")) && h.names.containsKey(h.slot(key)))
+          tiles.begin(key);
         else h.edit(key);
       };
 
