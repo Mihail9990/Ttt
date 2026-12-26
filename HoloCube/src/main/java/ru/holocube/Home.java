@@ -130,7 +130,7 @@ public class Home extends Activity implements SensorEventListener {
     photo = BitmapFactory.decodeFile(new File(getFilesDir(), "photo").getPath());
     host = new AppWidgetHost(this, 313);
     manager = AppWidgetManager.getInstance(this);
-    scene.setOnDragListener((v, e) -> drag(e));
+
     scene.post(this::desktop);
     if (on("intro")) {
       pref.edit().putBoolean("intro", false).apply();
@@ -206,6 +206,7 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   protected void onPause() {
+    drawerGesture.cancel();
     active = false;
     scene.tiles.complete();
     scene.cancelGesture();
@@ -217,6 +218,7 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   protected void onNewIntent(Intent i) {
+    drawerGesture.cancel();
     super.onNewIntent(i);
     scene.tiles.complete();
     scene.cancelGesture();
@@ -224,6 +226,7 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   public void onBackPressed() {
+    if (drawerGesture.cancel()) return;
     if (side.page != null) {
       side.back();
       return;
@@ -450,7 +453,10 @@ public class Home extends Activity implements SensorEventListener {
 
   SettingsPage side;
 
+  final DrawerGesture drawerGesture = new DrawerGesture(this);
+
   public boolean dispatchTouchEvent(MotionEvent e) {
+    if (drawerGesture.touch(e)) return true;
     return (side != null && side.touch(e)) || super.dispatchTouchEvent(e);
   }
 
@@ -626,6 +632,7 @@ public class Home extends Activity implements SensorEventListener {
         cubeControls(l, 2);
         break;
       case 4:
+        choose(l, "Иконки в меню", "drawerFit", "Как на кубе", "На подложке", "На всю плитку");
         action(l, "Все приложения", () -> drawer(null));
         choose(l, "Меню приложений", "menu", "Сборка куба", "Стекло", "Проекция");
         choose(l, "Обмен плиток", "swap", "А · Парение", "Б · Предварительный обмен");
@@ -642,6 +649,7 @@ public class Home extends Activity implements SensorEventListener {
         gallery(l);
         break;
       case 7:
+        choose(l, "Иконки панели", "dockFit", "Как на кубе", "На подложке", "На всю плитку");
         slider(l, "Плотность стекла панели", "dockAlpha", 181, 0, 255);
         slider(l, "Размер значков панели", "dock", 24, 15, 29);
         toggle(l, "Часы и дата", "clock");
@@ -760,6 +768,7 @@ public class Home extends Activity implements SensorEventListener {
       panel.setScaleY(.05f);
       panel.animate().scaleY(1).setDuration(350);
     }
+    android.util.LruCache<String, Bitmap> rendered = new android.util.LruCache<>(48);
     BaseAdapter adapter =
         new BaseAdapter() {
           public int getCount() {
@@ -778,13 +787,19 @@ public class Home extends Activity implements SensorEventListener {
             String id = ids.get(i);
             TextView v = label(names.get(id), 12);
             v.setPadding(dp(3), dp(10), dp(3), dp(9));
-            v.setBackground(Prism.glass(Home.this, 0x98506a90, 0xb40d142a, 0x6682bad4, 16));
+
             v.setTextColor(0xffebf6ff);
             v.setGravity(Gravity.CENTER);
             v.setSingleLine();
             v.setEllipsize(TextUtils.TruncateAt.END);
-            BitmapDrawable icon = new BitmapDrawable(getResources(), icons.get(id));
-            icon.setBounds(0, 0, dp(49), dp(49));
+            int size = Math.min(dp(64), Math.max(dp(30), grid.getColumnWidth() - dp(6)));
+            Bitmap image = rendered.get(id);
+            if (image == null || image.getWidth() != size) {
+              image = scene.menuTile(id, size);
+              rendered.put(id, image);
+            }
+            BitmapDrawable icon = new BitmapDrawable(getResources(), image);
+            icon.setBounds(0, 0, size, size);
             v.setCompoundDrawables(null, icon, null, null);
             v.setCompoundDrawablePadding(dp(5));
             if (style == 0 && old == null && query.length() == 0) {
@@ -803,15 +818,7 @@ public class Home extends Activity implements SensorEventListener {
                   });
             }
             v.setOnClickListener(view -> grid.performItemClick(view, i, i));
-            timedPress(
-                v,
-                () -> {
-                  if (v.startDragAndDrop(
-                      ClipData.newPlainText("app", id),
-                      new View.DragShadowBuilder(v),
-                      new String[] {id, ""},
-                      0)) close();
-                });
+            if (target == null) timedPress(v, () -> drawerGesture.begin(id));
             return v;
           }
         };
@@ -894,27 +901,7 @@ public class Home extends Activity implements SensorEventListener {
         .apply();
   }
 
-  boolean drag(DragEvent e) {
-    if (!(e.getLocalState() instanceof String[])) return false;
-    float x = e.getX(), y = e.getY();
-    if (e.getAction() == DragEvent.ACTION_DRAG_LOCATION) {
-      if (!scene.externalDrag) scene.finishTurn();
-      scene.externalDrag = true;
-      scene.externalX = x;
-      scene.externalY = y;
-      scene.invalidate();
-    } else if (e.getAction() == DragEvent.ACTION_DRAG_ENDED
-        || e.getAction() == DragEvent.ACTION_DRAG_EXITED
-        || e.getAction() == DragEvent.ACTION_DROP) {
-      scene.endEdge();
-    }
-    if (e.getAction() != DragEvent.ACTION_DROP) return true;
-    String[] data = (String[]) e.getLocalState();
-    return place(data[0], data[1], x, y);
-  }
-
-  boolean place(String id, String from, float x, float y) {
-    String k = scene.hit(x, y);
+  View folderTarget(String from, float x, float y) {
     for (int i = 1; i < root.getChildCount(); i++) {
       View v = root.getChildAt(i);
       if (v.getTag() == null) continue;
@@ -923,11 +910,21 @@ public class Home extends Activity implements SensorEventListener {
           && !key.equals(from)
           && Math.abs(v.getX() + v.getWidth() / 2 - scene.getX() - x) < dp(34)
           && Math.abs(v.getY() + v.getHeight() / 2 - scene.getY() - y) < dp(34)) {
-        put(key, slot(key) + "|" + id);
-        if (!from.isEmpty()) put(from, "");
-        desktop();
-        return true;
+        return v;
       }
+    }
+    return null;
+  }
+
+  boolean place(String id, String from, float x, float y) {
+    String k = scene.hit(x, y);
+    View folder = folderTarget(from, x, y);
+    if (folder != null) {
+      String key = folder.getTag().toString();
+      put(key, slot(key) + "|" + id);
+      if (!from.isEmpty()) put(from, "");
+      desktop();
+      return true;
     }
     if (k.isEmpty() || k.equals("base")) {
       if (from.startsWith("A")) position(from, x, y);

@@ -71,6 +71,12 @@ class Scene extends View {
   }
 
   void finishTurn() {
+    if (boundary.active != 0) {
+      boundary.advance(rot, boundary.duration);
+      boundary.reset();
+      turned = false;
+      save();
+    }
     alignment = null;
     spin.stop();
     autoTurning = false;
@@ -78,11 +84,10 @@ class Scene extends View {
 
   final DragEdge boundary = new DragEdge();
   boolean externalDrag, turned, enteredCube;
-  float externalX, externalY;
 
-  void rotateAtEdge(float x, float y, float ms) {
-    if (y >= dock - 35 * d || y < 0 || x < 0 || x > W) {
-      boundary.reset();
+  void rotateAtEdge(float x, float y) {
+    if (boundary.active != 0) return;
+    if (y >= dock - 35 * d) {
       return;
     }
     // A drag arriving from the dock or drawer must enter the cube first.
@@ -97,17 +102,26 @@ class Scene extends View {
       if (!enteredCube) return;
     }
     boundary.begin(X, Y, x, y);
-    for (Cell cell : cells) boundary.include(cell.q);
+    for (Cell cell : cells) {
+      boundary.include(cell.q);
+      boundary.include(cell.socket);
+    }
+    if (boundary.outer > 0 && (x <= 3 * d || x >= W - 3 * d || y <= 3 * d))
+      boundary.outer = Math.min(boundary.outer, boundary.reach - 1);
     boundary.repeatDistance = h.num("repeatDp", 12) * d;
     boundary.duration = 50000f / h.num("turnRate", 100);
     boundary.enabled = h.on("edgeTurns");
-    if (boundary.advance(rot, ms)) turned = true;
+    if (boundary.advance(rot, 0)) turned = true;
     postInvalidateOnAnimation();
   }
 
   void endEdge() {
-    boundary.reset();
     externalDrag = enteredCube = false;
+    if (boundary.active != 0) {
+      postInvalidateOnAnimation();
+      return;
+    }
+    boundary.reset();
     if (turned) settle(SystemClock.uptimeMillis());
     turned = false;
     invalidate();
@@ -201,6 +215,7 @@ class Scene extends View {
         cell.q[j] = cell.cx + r * unit[j];
         cell.q[j + 1] = dock + r * unit[j + 1];
       }
+      cell.nz = 1;
       cell.hue = color;
       if (h.on("glow")) {
         Bitmap icon = h.icons.get(h.slot(cell.key));
@@ -391,8 +406,7 @@ class Scene extends View {
   }
 
   void cube(Canvas c, float delta) {
-    if (externalDrag) rotateAtEdge(externalX, externalY, delta);
-    else if (tiles.dragging && !tiles.dropping) rotateAtEdge(tiles.x, tiles.y, delta);
+
     cells.clear();
     int n = h.num("grid", 3);
     thickness = h.num("tileDepth", 13) * .01f;
@@ -501,14 +515,34 @@ class Scene extends View {
   static final Comparator<Cell> BY_DEPTH = (a, b) -> Float.compare(a.z, b.z);
 
   void tile(Canvas c, Cell cell, float[] q) {
-    if (cell.key.startsWith("D") && q == cell.q) {
-      icon(c, h.slot(cell.key), cell.cx, cell.cy, (q[2] - q[0]) * .5f);
-      return;
+    boolean dockTile = cell.key.startsWith("D");
+    paintTile(c, cell, q, h.slot(cell.key), dockTile ? fit("dockFit") : cover, dockTile);
+  }
+
+  boolean fit(String key) {
+    int value = h.num(key, 0);
+    return value == 0 ? h.num("iconFit", 0) == 1 : value == 2;
+  }
+
+  Bitmap menuTile(String id, int size) {
+    Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+    Cell cell = new Cell("M");
+    cell.hue = h.tint();
+    cell.nz = 1;
+    float r = size / (2.08f + thickness * .5f);
+    for (int i = 0; i < 8; i += 2) {
+      cell.q[i] = size * .5f + r * unit[i];
+      cell.q[i + 1] = r * (1.02f + unit[i + 1]);
     }
+    paintTile(new Canvas(b), cell, cell.q, id, fit("drawerFit"), true);
+    return b;
+  }
+
+  void paintTile(Canvas c, Cell cell, float[] q, String id, boolean fullMode, boolean flat) {
     if (!mat.setPolyToPoly(unit, 0, q, 0, 4)) return;
     int hue = cell.hue;
     float r = h.num("round", 29) * .01f, g = 1 - h.num("gap", 6) * .01f;
-    if (h.slot(cell.key).isEmpty()) {
+    if (id.isEmpty()) {
       c.save();
       c.concat(mat);
       icon(c, "", 0, 0, .68f);
@@ -516,9 +550,9 @@ class Scene extends View {
       return;
     }
     float[] rear = cell.socket;
-    if (q != cell.q) {
+    if (flat || q != cell.q) {
       rear = finish.floatingBack;
-      float offset = 2 * S / h.num("grid", 3) * thickness;
+      float offset = (flat ? abs(q[2] - q[0]) * .65f : 2 * S / h.num("grid", 3)) * thickness;
       for (int i = 0; i < 8; i += 2) {
         rear[i] = q[i] - offset * cell.nx * .4f;
         rear[i + 1] = q[i + 1] + offset * (.67f - cell.ny * .3f);
@@ -547,9 +581,9 @@ class Scene extends View {
           new LinearGradient(0, -1, 0, 1, alpha(hue, 165), alpha(hue, 35), Shader.TileMode.CLAMP));
       c.drawRoundRect(-inset, -inset, inset, inset, curve, curve, p);
     }
-    String id = h.slot(cell.key);
+
     Bitmap art = h.icons.get(id);
-    boolean full = cover && art != null;
+    boolean full = fullMode && art != null;
     if (full) {
       fill(-1);
       h.artwork.draw(c, h, id, art, q, g - .014f, Math.max(0, r - .014f), p);
@@ -602,7 +636,7 @@ class Scene extends View {
       c.drawBitmap(art, null, iconBox(0, thickness * .35f, radius), p);
       p.setColorFilter(null);
     }
-    icon(c, h.slot(cell.key), 0, -thickness * .18f, radius);
+    icon(c, id, 0, -thickness * .18f, radius);
     c.restore();
   }
 
@@ -632,7 +666,15 @@ class Scene extends View {
     long now = SystemClock.uptimeMillis();
     float dt = min(.05f, (now - last) * .001f);
     last = now;
-    if (mode == null && h.panel == null && h.moving == null && tiles.idle() && !externalDrag) {
+    if (boundary.active != 0) {
+      boundary.advance(rot, dt * 1000);
+      if (boundary.active == 0 && !externalDrag && !tiles.dragging) endEdge();
+      postInvalidateOnAnimation();
+    } else if (mode == null
+        && h.panel == null
+        && h.moving == null
+        && tiles.idle()
+        && !externalDrag) {
       t += dt;
       if (alignment != null) {
         if (alignment.advance(rot, now)) {

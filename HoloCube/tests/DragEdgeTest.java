@@ -34,6 +34,18 @@ class DragEdgeTest {
     edgeTest.enabled = false;
     edgeTest.reach = 200;
     check(!edgeTest.advance(pose, 16));
+    // A brief excursion between frames must latch the turn even if the
+    // next input already returns to the cube before the first draw.
+    DragEdge quick = new DragEdge();
+    Rotation quickPose = new Rotation();
+    float[] face = {-100, -100, 100, -100, 100, 100, -100, 100};
+    quick.begin(0, 0, 101, 0);
+    quick.include(face);
+    check(quick.advance(quickPose, 0) && quick.active == 1);
+    quick.begin(0, 0, 85, 0);
+    quick.include(face);
+    check(quick.advance(quickPose, quick.duration));
+    check(quick.active == 0 && Math.abs(quickPose.w - Math.sqrt(.5)) < .0001);
     Random random = new Random(99);
     for (int n = 2; n <= 7; n++) {
       Rotation r = new Rotation();

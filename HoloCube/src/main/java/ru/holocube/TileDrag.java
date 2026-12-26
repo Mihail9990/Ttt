@@ -192,6 +192,7 @@ final class TileDrag {
     lean = Scene.limit(lean + (px - x) * .25f, -8, 8);
     x = px;
     y = py;
+    s.rotateAtEdge(x, y);
     target = find();
     if (a == MotionEvent.ACTION_UP) {
       dropping = true;
