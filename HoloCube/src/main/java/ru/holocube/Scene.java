@@ -9,9 +9,8 @@ import java.util.*;
 
 class Scene extends View {
   Home h;
-  boolean aligned, dragFace;
-  final FaceTurn faceTurn = new FaceTurn();
-  android.animation.ValueAnimator snap;
+  final Spin spin = new Spin();
+  boolean autoTurning;
   float preview;
   final Rotation rot = new Rotation();
   final Paint p = new Paint(7);
@@ -20,7 +19,7 @@ class Scene extends View {
   final float[] unit = {-1, -1, 1, -1, 1, 1, -1, 1};
   String time = "", date = "";
   long minute = -1;
-  float W, H, X, Y, B, S, R, d, dock, vx, vy, t;
+  float W, H, X, Y, B, S, R, d, dock, t;
   long last;
   int color;
 
@@ -29,7 +28,7 @@ class Scene extends View {
     h = a;
     d = h.d;
     defaultAngle();
-    aligned = h.pref.getBoolean("aligned", false);
+
     if (h.pref.contains("qw")) {
       rot.w = h.f("qw", 1);
       rot.x = h.f("qx", 0);
@@ -39,67 +38,35 @@ class Scene extends View {
   }
 
   void defaultAngle() {
-    vx = vy = 0;
+    spin.stop();
     rot.w = 1;
     rot.x = rot.y = rot.z = 0;
     rot.turn(0, -.745, 0);
     rot.turn(-.50, 0, 0);
   }
 
-  void rotationMode(boolean lock) {
+  void resetPose(boolean initial) {
     finishTurn();
-    aligned = lock;
-    vx = vy = 0;
-    if (lock) rot.copy(new Rotation());
+    if (initial) defaultAngle();
+    else rot.copy(new Rotation());
+    h.pref.edit().putBoolean("autoSpin", false).apply();
     save();
     invalidate();
   }
 
   void finishTurn() {
-    if (snap != null) snap.end();
-    if (dragFace) {
-      faceTurn.settle(rot, 0, 1);
-      dragFace = false;
-    }
-  }
-
-  void settleFace(boolean cancel) {
-    dragFace = false;
-    double goal = faceTurn.target(cancel);
-    snap = android.animation.ValueAnimator.ofFloat(0, 1);
-    snap.setDuration(230);
-    snap.setInterpolator(new android.view.animation.DecelerateInterpolator());
-    snap.addUpdateListener(
-        a -> {
-          faceTurn.settle(rot, goal, (float) a.getAnimatedValue());
-          invalidate();
-        });
-    snap.addListener(
-        new android.animation.AnimatorListenerAdapter() {
-          public void onAnimationEnd(android.animation.Animator a) {
-            faceTurn.settle(rot, goal, 1);
-            snap = null;
-            save();
-          }
-        });
-    snap.start();
+    spin.stop();
+    autoTurning = false;
   }
 
   void edgeTurn(boolean left) {
-    if (aligned) {
-      finishTurn();
-      float sign = left ? -1 : 1;
-      faceTurn.begin(rot, sign, 0);
-      faceTurn.drag(rot, sign, 0, .4f);
-      settleFace(false);
-    } else rot.turn(0, left ? -.055 : .055, 0);
+    rot.turn(0, left ? -.055 : .055, 0);
+    invalidate();
   }
 
   void save() {
-    if (dragFace || snap != null) return;
     h.pref
         .edit()
-        .putBoolean("aligned", aligned)
         .putFloat("qw", (float) rot.w)
         .putFloat("qx", (float) rot.x)
         .putFloat("qy", (float) rot.y)
@@ -347,12 +314,13 @@ class Scene extends View {
     last = now;
     if (mode == null && h.panel == null && h.moving == null) {
       t += dt;
-      if (abs(vx) + abs(vy) > .03f) {
-        rot.turn(vy * dt, vx * dt, 0);
-        vx *= exp(-5 * dt);
-        vy *= exp(-5 * dt);
-        if (abs(vx) + abs(vy) <= .03f) save();
-      } else if (!aligned && !h.on("manual")) rot.turn(0, .21f * dt, 0);
+      if (spin.active()) {
+        spin.advance(rot, now);
+        if (!spin.active()) save();
+      } else if (h.pref.getBoolean("autoSpin", false)) {
+        autoTurning = true;
+        rot.turn(0, h.num("autoSpeed", 20) * .01f * dt, 0);
+      }
     }
     h.wall(c, W, H, p);
     dock = H - 44 * d;
@@ -402,17 +370,18 @@ class Scene extends View {
       boolean anim =
           h.on("float")
               || h.on("showBase")
-              || !h.on("manual")
-              || abs(vx) + abs(vy) > .03f
+              || h.pref.getBoolean("autoSpin", false)
+              || spin.active()
               || !h.on("static");
-      postInvalidateDelayed(h.panel != null ? 250 : mode != null ? 16 : anim ? 33 : 1000);
+      if (spin.active() && h.panel == null) postInvalidateOnAnimation();
+      else postInvalidateDelayed(h.panel != null ? 250 : mode != null ? 16 : anim ? 33 : 1000);
     }
   }
 
   String mode;
   float x0, y0, x1, y1, angle;
   boolean moved, multi, stop;
-  long prev;
+
   Runnable hold =
       () -> {
         if (mode == null || moved || h.moving != null) return;
@@ -432,16 +401,20 @@ class Scene extends View {
       return true;
     }
     if (a == 0) {
-      finishTurn();
       mode = hit(x, y);
-      stop = abs(vx) + abs(vy) > .15f;
-      vx = vy = 0;
+      boolean cubeTouch = mode.startsWith("C");
+      stop = cubeTouch && (spin.active() || autoTurning);
+      if (cubeTouch && h.pref.getBoolean("autoSpin", false))
+        h.pref.edit().putBoolean("autoSpin", false).apply();
+      finishTurn();
+      if (cubeTouch) spin.begin(rot, x - X, y - Y, S, h.num("speed", 65) * .015, e.getEventTime());
+      if (stop) save();
       moved = multi = false;
       x0 = x1 = x;
       y0 = y1 = y;
-      prev = e.getEventTime();
+
       removeCallbacks(hold);
-      postDelayed(hold, 1000);
+      if (!stop) postDelayed(hold, 1000);
       return true;
     }
     if (mode == null) return true;
@@ -450,8 +423,8 @@ class Scene extends View {
       moved = multi = true;
       float dx = e.getX(1) - x, dy = e.getY(1) - y;
       float ang = (float) atan2(dy, dx);
-      vx = vy = 0;
-      if (a == 2 && !aligned && mode.startsWith("C")) {
+      spin.stop();
+      if (a == 2 && mode.startsWith("C")) {
         rot.turn(0, 0, ang - angle);
         invalidate();
       }
@@ -470,20 +443,8 @@ class Scene extends View {
             .putFloat("y" + room, limit((B + y - y1) / H, .12f, .9f))
             .apply();
       } else if (mode.startsWith("C")) {
-        float k = h.num("speed", 65) * .015f / S, dx = (x - x1) * k, dy = (y1 - y) * k;
-        if (aligned) {
-          if (!dragFace) faceTurn.begin(rot, x - x0, y - y0);
-          dragFace = true;
-          faceTurn.drag(rot, x - x0, y - y0, k);
-          invalidate();
-          return true;
-        }
-        rot.turn(dy, dx, 0);
-        float rate = 1000f / max(12, e.getEventTime() - prev);
-        vx = limit(dx * rate, -7, 7);
-        vy = limit(dy * rate, -7, 7);
+        spin.drag(rot, x - x0, y - y0, e.getEventTime());
       }
-      prev = e.getEventTime();
       x1 = x;
       y1 = y;
       invalidate();
@@ -492,10 +453,17 @@ class Scene extends View {
       removeCallbacks(hold);
       String key = mode;
       mode = null;
-      if (dragFace) settleFace(a == 3 || multi);
-      else save();
+      if (a == MotionEvent.ACTION_UP
+          && !multi
+          && key.startsWith("C")
+          && (moved || hypot(x - x0, y - y0) >= 7 * d)) {
+        moved = true;
+        spin.drag(rot, x - x0, y - y0, e.getEventTime());
+        spin.release(
+            e.getEventTime(), h.num("power", h.on("inertia") ? 80 : 0), h.num("brake", 35));
+      }
+      save();
       invalidate();
-      if (!h.on("inertia") || e.getEventTime() - prev > 65 || a == 3) vx = vy = 0;
       if (a == 1 && !multi) {
         if (!moved && h.moving != null) {
           String from = h.moving;

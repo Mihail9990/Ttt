@@ -110,6 +110,11 @@ public class Home extends Activity implements SensorEventListener {
           return i;
         });
     sensor = getSystemService(SensorManager.class);
+    if (!pref.contains("autoSpin"))
+      pref.edit()
+          .putBoolean("autoSpin", !on("manual") && !pref.getBoolean("aligned", false))
+          .remove("aligned")
+          .apply();
     scene = new Scene(this);
     root.addView(scene);
     setContentView(root);
@@ -383,7 +388,7 @@ public class Home extends Activity implements SensorEventListener {
   void toggle(LinearLayout l, String name, String key) {
     Switch s = new Switch(this);
     s.setText(name);
-    s.setChecked(on(key));
+    s.setChecked(key.equals("autoSpin") ? pref.getBoolean(key, false) : on(key));
     s.setPadding(dp(10), 0, dp(10), 0);
     s.setOnCheckedChangeListener(
         (v, b) -> {
@@ -594,23 +599,25 @@ public class Home extends Activity implements SensorEventListener {
       toggle(l, "Лучи", "rays");
       toggle(l, "Частицы", "particles");
     } else {
-      TextView status = label(scene.aligned ? "По граням  ·  шаг 90°" : "Свободное вращение", 16);
-      status.setTextColor(0xff86eeff);
-      l.addView(status);
+      slider(l, "Чувствительность", "speed", 65, 20, 125);
+      slider(l, "Сила инерции", "power", on("inertia") ? 80 : 0, 0, 150);
+      slider(l, "Замедление", "brake", 35, 0, 100);
+      toggle(l, "Автовращение", "autoSpin");
+      slider(l, "Скорость автовращения", "autoSpeed", 20, 5, 100);
       action(
           l,
-          scene.aligned ? "Вернуть свободное вращение" : "Выровнять куб",
+          "Выровнять куб",
           () -> {
-            scene.rotationMode(!scene.aligned);
+            scene.resetPose(false);
             dismissHolo();
           });
-      slider(l, "Чувствительность", "speed", 65, 20, 125);
-      if (scene.aligned)
-        l.addView(label("Один свайп поворачивает куб на одну грань. Наклон зафиксирован.", 14));
-      else {
-        toggle(l, "Инерция", "inertia");
-        toggle(l, "Только ручное вращение", "manual");
-      }
+      action(
+          l,
+          "Исходное положение",
+          () -> {
+            scene.resetPose(true);
+            dismissHolo();
+          });
     }
   }
 
@@ -837,7 +844,7 @@ public class Home extends Activity implements SensorEventListener {
     float x = e.getX(), y = e.getY();
     if (e.getAction() == DragEvent.ACTION_DRAG_LOCATION) {
       long now = SystemClock.uptimeMillis();
-      if (now - edge > (scene.aligned ? 600 : 28) && Math.abs(y - scene.Y) < scene.S * 2) {
+      if (now - edge > 28 && Math.abs(y - scene.Y) < scene.S * 2) {
         if (x < dp(33) || x > scene.W - dp(33)) {
           scene.edgeTurn(x < dp(33));
           edge = now;
