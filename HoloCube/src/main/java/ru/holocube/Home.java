@@ -506,6 +506,7 @@ public class Home extends Activity implements SensorEventListener {
   void cubeControls(LinearLayout l, int page) {
     if (page == 0) {
       choose(l, "Стиль куба", "material", "Голографический", "Графитовый");
+      slider(l, "Толщина плиток, %", "tileDepth", 13, 0, 22);
       slider(l, "Размер куба, %", "size", 86, 35, 100);
       slider(l, "Высота парения", "lift", 32, 0, 75);
       slider(l, "Иконок в ряду", "grid", 3, 2, 7);

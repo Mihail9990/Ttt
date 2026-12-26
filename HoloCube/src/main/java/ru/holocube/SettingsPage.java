@@ -136,7 +136,10 @@ final class SettingsPage {
     scroll.setVerticalScrollBarEnabled(false);
     body = h.box(false);
     scroll.addView(body, -1, -2);
-    page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    // Keep scrolling controls below the preview while it animates outside the page.
+    FrameLayout viewport = new FrameLayout(h);
+    viewport.addView(scroll, -1, -1);
+    page.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
     refresh();
   }
 

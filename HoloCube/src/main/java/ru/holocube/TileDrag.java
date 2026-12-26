@@ -205,8 +205,8 @@ final class TileDrag {
   Scene.Cell find() {
     Scene.Cell shortcut = s.quickAt(x, y);
     if (shortcut != null) return shortcut == source ? null : shortcut;
-    for (Scene.Cell cell : s.cells) if (cell != source && cell.contains(x, y)) return cell;
-    return null;
+    Scene.Cell picked = s.pick(x, y);
+    return picked == source ? null : picked;
   }
 
   void frame(float ms) {

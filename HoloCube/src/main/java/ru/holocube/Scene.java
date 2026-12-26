@@ -348,13 +348,18 @@ class Scene extends View {
     int hue;
     float cx, cy, nx, ny, distance;
     final TileMotion motion = new TileMotion();
-    float[] q = new float[8];
+    final float[] q = new float[8], socket = new float[8];
+    float z, nz;
 
     Cell(String k) {
       key = k;
     }
 
     boolean contains(float x, float y) {
+      return contains(q, x, y);
+    }
+
+    boolean contains(float[] q, float x, float y) {
       boolean pos = false, neg = false;
       for (int i = 0; i < 8; i += 2) {
         int j = (i + 2) % 8;
@@ -366,10 +371,21 @@ class Scene extends View {
     }
   }
 
+  Cell pick(float x, float y) {
+    for (int i = cells.size() - 1; i >= 0; i--)
+      if (cells.get(i).contains(x, y)) return cells.get(i);
+    for (int i = cells.size() - 1; i >= 0; i--) {
+      Cell cell = cells.get(i);
+      if (cell.contains(cell.socket, x, y)) return cell;
+    }
+    return null;
+  }
+
   String hit(float x, float y) {
     Cell shortcut = quickAt(x, y);
     if (shortcut != null) return shortcut.key;
-    for (Cell cell : cells) if (cell.contains(x, y)) return cell.key;
+    Cell picked = pick(x, y);
+    if (picked != null) return picked.key;
     if (h.on("showBase") && HoldTime.onBase(x - X, y - B, R)) return "base";
     return "";
   }
@@ -379,11 +395,12 @@ class Scene extends View {
     else if (tiles.dragging && !tiles.dropping) rotateAtEdge(tiles.x, tiles.y, delta);
     cells.clear();
     int n = h.num("grid", 3);
+    thickness = h.num("tileDepth", 13) * .01f;
     float[][] axes = rot.axes();
     for (int face = 0; face < 6; face++) {
       int axis = face / 2, sg = face % 2 == 0 ? 1 : -1;
       float[] normal = axes[axis];
-      boolean visible = normal[2] * sg > .126f;
+      boolean visible = normal[2] * sg > (1 + 2 * thickness / n) / 8 + .0001f;
       for (int i = 0; i < n * n; i++) {
         int index = TileProjection.index(face, i, n);
         if (!visible
@@ -393,7 +410,9 @@ class Scene extends View {
         Cell cell = pool.get(index);
         if (visible) cells.add(cell);
         float[] q = cell.q;
-        TileProjection.project(q, axes, index, n, X, Y, S);
+        TileProjection.project(cell.socket, axes, index, n, X, Y, S);
+        cell.z = TileProjection.project(q, axes, index, n, X, Y, S, thickness);
+        cell.nz = normal[2] * sg;
         cell.cx = (q[0] + q[2] + q[4] + q[6]) / 4;
         cell.cy = (q[1] + q[3] + q[5] + q[7]) / 4;
         cell.nx = normal[0] * sg;
@@ -407,6 +426,7 @@ class Scene extends View {
     float ms = delta * h.num("motion", 100) / 100f, pitch = 2 * S / n;
     graphite = h.num("material", 0) == 1;
     if (!preview) drawBar(c);
+    cells.sort(BY_DEPTH);
     tiles.frame(ms);
     if (!preview)
       for (Cell shortcut : quick) {
@@ -419,7 +439,7 @@ class Scene extends View {
       }
     for (Cell cell : cells) {
       tiles.prepare(cell, ms, pitch);
-      if (!mat.setPolyToPoly(unit, 0, cell.q, 0, 4)) continue;
+      if (!mat.setPolyToPoly(unit, 0, cell.socket, 0, 4)) continue;
       c.save();
       c.concat(mat);
       fill(graphite ? 0xff070a14 : alpha(0x091029, h.num("solid", 235)));
@@ -464,17 +484,9 @@ class Scene extends View {
 
   final float[] floating = new float[8];
   boolean graphite;
-  final LinearGradient bevel =
-      new LinearGradient(0, -1, 0, 1, 0x9893add5, 0x30060d1e, Shader.TileMode.CLAMP);
-  final LinearGradient graphiteFace =
-      new LinearGradient(
-          -.4f,
-          -1,
-          .4f,
-          1,
-          new int[] {0xff445474, 0xff25304c, 0xff161e34, 0xff0d1324},
-          null,
-          Shader.TileMode.CLAMP);
+  final TileFinish finish = new TileFinish();
+  float thickness;
+  static final Comparator<Cell> BY_DEPTH = (a, b) -> Float.compare(a.z, b.z);
 
   void tile(Canvas c, Cell cell, float[] q) {
     if (cell.key.startsWith("D") && q == cell.q) {
@@ -491,29 +503,52 @@ class Scene extends View {
       c.restore();
       return;
     }
-    float depth = S / h.num("grid", 3) * .14f;
+    float[] rear = cell.socket;
+    if (q != cell.q) {
+      rear = finish.floatingBack;
+      float offset = 2 * S / h.num("grid", 3) * thickness;
+      for (int i = 0; i < 8; i += 2) {
+        rear[i] = q[i] - offset * cell.nx * .4f;
+        rear[i + 1] = q[i + 1] + offset * (.67f - cell.ny * .3f);
+      }
+    }
+    if (thickness > 0) {
+      c.save();
+      if (finish.backMatrix.setPolyToPoly(unit, 0, rear, 0, 4)) {
+        c.concat(finish.backMatrix);
+        fill(0xb5000310);
+        c.drawRoundRect(-g - .025f, -g, g + .044f, g + .07f, r, r, p);
+      }
+      c.restore();
+      finish.walls(c, mat, rear, g, r);
+    }
     c.save();
-    c.translate(-cell.nx * depth, depth * (.46f - cell.ny));
     c.concat(mat);
-    fill(graphite ? 0xff080d1d : 0x90000008);
-    c.drawRoundRect(-g, -g, g, g, r, r, p);
-    c.restore();
-    c.save();
-    c.concat(mat);
-    fill(-1);
-    p.setShader(
-        graphite
-            ? graphiteFace
-            : new LinearGradient(0, -1, 0, 1, alpha(hue, 154), 0x99040a19, Shader.TileMode.CLAMP));
-    c.drawRoundRect(-g, -g, g, g, r, r, p);
+    float bevel = min(.09f, thickness * .53f);
+    Shader[] lightRamps = finish.lighting(q);
+    finish.round(c, lightRamps[0], g, r);
+    float inset = g - bevel, curve = max(0, r - bevel * .58f);
+    finish.round(c, lightRamps[1], inset, curve);
+    if (!graphite) {
+      fill(-1);
+      p.setShader(
+          new LinearGradient(0, -1, 0, 1, alpha(hue, 165), alpha(hue, 35), Shader.TileMode.CLAMP));
+      c.drawRoundRect(-inset, -inset, inset, inset, curve, curve, p);
+    }
+    float light = cell.nz * .36f - cell.ny * .76f - cell.nx * .32f;
+    fill(
+        light > .4f
+            ? alpha(0xa3beeb, (int) (34 * (light - .4f)))
+            : alpha(0x020617, (int) (80 * (.4f - light))));
+    c.drawRoundRect(-inset, -inset, inset, inset, curve, curve, p);
     if (!graphite && h.on("glow")) {
       line(alpha(hue, h.num("brightness", 100) * 55 / 100), .115f);
       c.drawRoundRect(-g, -g, g, g, r, r, p);
       line(alpha(hue, h.num("brightness", 100) * 255 / 100), .028f);
       c.drawRoundRect(-g, -g, g, g, r, r, p);
     }
-    line(graphite ? 0x907994b5 : 0xbbe4faff, graphite ? .046f : .026f);
-    if (graphite) p.setShader(bevel);
+    line(0xffffffff, .028f);
+    p.setShader(lightRamps[2]);
     c.drawRoundRect(-g, -g, g, g, r, r, p);
     c.restore();
     // Remove the rotational part of the projected tile basis.
@@ -537,7 +572,17 @@ class Scene extends View {
         });
     c.save();
     c.concat(mat);
-    icon(c, h.slot(cell.key), 0, 0, g * .78f);
+    float radius = g * .752f;
+    Bitmap art = h.icons.get(h.slot(cell.key));
+    if (art != null && thickness > 0) {
+      fill(-1);
+      p.setColorFilter(finish.shadow);
+      c.drawBitmap(art, null, iconBox(.035f, thickness * .77f, radius * 1.02f), p);
+      p.setColorFilter(finish.edge);
+      c.drawBitmap(art, null, iconBox(0, thickness * .35f, radius), p);
+      p.setColorFilter(null);
+    }
+    icon(c, h.slot(cell.key), 0, -thickness * .18f, radius);
     c.restore();
   }
 
