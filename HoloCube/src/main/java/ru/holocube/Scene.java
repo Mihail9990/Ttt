@@ -401,6 +401,7 @@ class Scene extends View {
         }
         if (!moved && !key.equals("base") && !key.isEmpty() && !stop) h.launchSlot(key);
         if (key.isEmpty() && y0 - y > 38 * d) h.drawer(null);
+        if (key.isEmpty() && y - y0 > 45 * d) h.shade();
       }
     }
     return true;
