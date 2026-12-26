@@ -24,14 +24,21 @@ class Scene extends View {
     super(a);
     h = a;
     d = h.d;
-    rot.turn(0, -.68, 0);
-    rot.turn(.42, 0, 0);
+    defaultAngle();
     if (h.pref.contains("qw")) {
       rot.w = h.f("qw", 1);
       rot.x = h.f("qx", 0);
       rot.y = h.f("qy", 0);
       rot.z = h.f("qz", 0);
     }
+  }
+
+  void defaultAngle() {
+    vx = vy = 0;
+    rot.w = 1;
+    rot.x = rot.y = rot.z = 0;
+    rot.turn(0, -.745, 0);
+    rot.turn(-.50, 0, 0);
   }
 
   void save() {
@@ -81,6 +88,13 @@ class Scene extends View {
 
   void base(Canvas c) {
     float r = R;
+    if (h.on("glow")) {
+      c.save();
+      c.translate(X, B + .18f * r);
+      c.scale(1, .34f);
+      light(c, 0, 0, 1.40f * r, alpha(color, 175));
+      c.restore();
+    }
     if (h.on("rays")) {
       Path cone = new Path();
       cone.moveTo(X - .34f * r, B);
@@ -94,6 +108,7 @@ class Scene extends View {
       for (int i = -9; i <= 9; i++) {
         float k = i / 9f;
         line(alpha(color, 60), d * .7f);
+        p.setShader(new LinearGradient(X, B, X, Y, alpha(color, 155), 0, Shader.TileMode.CLAMP));
         c.drawLine(X + k * r * .32f, B, X + k * S * 1.25f, Y, p);
       }
     }
@@ -135,6 +150,13 @@ class Scene extends View {
     light(c, 0, 0, .4f, -1);
     c.restore();
     light(c, X, B, .42f * r, alpha(color, 130));
+    if (h.on("glow")) {
+      light(c, X, B, .22f * r, 0xccf0ffff);
+      for (float k : new float[] {-.84f, .84f}) {
+        light(c, X + k * r, B + .11f * r, .18f * r, alpha(color, 205));
+        light(c, X + k * r, B + .11f * r, .055f * r, 0xeeffffff);
+      }
+    }
   }
 
   class Cell {
@@ -199,7 +221,7 @@ class Scene extends View {
                 : color;
         fill(-1);
         p.setShader(
-            new LinearGradient(0, -1, 0, 1, alpha(hue, 94), 0x44040a19, Shader.TileMode.CLAMP));
+            new LinearGradient(0, -1, 0, 1, alpha(hue, 154), 0x66040a19, Shader.TileMode.CLAMP));
         c.drawRoundRect(-g, -g, g, g, r, r, p);
         if (h.on("glow")) {
           line(alpha(hue, h.num("brightness", 100) * 55 / 100), .115f);
@@ -207,9 +229,13 @@ class Scene extends View {
           line(alpha(hue, h.num("brightness", 100) * 255 / 100), .028f);
           c.drawRoundRect(-g, -g, g, g, r, r, p);
         }
-        line(0x99d4faff, .018f);
+        line(0xbbe4faff, .026f);
         c.drawRect(-1, -1, 1, 1, p);
         c.restore();
+        if (h.on("glow") && i == 0) {
+          light(c, q[0], q[1], .19f * S, alpha(hue, 175));
+          light(c, q[0], q[1], .07f * S, 0xeeffffff);
+        }
         // Remove the rotational part of the projected tile basis.
         // A symmetric stretch keeps artwork upright even after a full flip.
         float ax = (q[2] + q[4] - q[0] - q[6]) / 4, ay = (q[3] + q[5] - q[1] - q[7]) / 4;

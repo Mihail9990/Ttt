@@ -151,15 +151,27 @@ public class Home extends Activity implements SensorEventListener {
     }
     icons.keySet().retainAll(names.keySet());
     if (!names.isEmpty() && on("first")) {
-      SharedPreferences.Editor edit = pref.edit();
-      int i = 0;
-      for (String id : names.keySet()) {
-        if (i < 5) edit.putString("D" + i, id);
-        if (i < 294) edit.putString("C" + i, id);
-        i++;
-      }
-      edit.putBoolean("first", false).apply();
+      populate(true);
     }
+  }
+
+  void populate(boolean initial) {
+    if (names.isEmpty()) {
+      toast("Нет доступных приложений");
+      return;
+    }
+    int n = num("grid", 3);
+    String[] slots = LayoutOrder.fill(names.keySet(), n);
+    SharedPreferences.Editor edit = pref.edit();
+    for (int i = 0; i < slots.length; i++) edit.putString("C" + i, slots[i]);
+    if (initial) {
+      for (int i = 0; i < 5; i++) edit.putString("D" + i, slots[4 * n * n + i % (n * n)]);
+      edit.putBoolean("first", false);
+    }
+    edit.apply();
+    scene.defaultAngle();
+    scene.save();
+    scene.invalidate();
   }
 
   protected void onStart() {
@@ -428,6 +440,23 @@ public class Home extends Activity implements SensorEventListener {
     if (cube) {
       slider(l, "Размер куба, %", "size", 86, 35, 100);
       slider(l, "Иконок в ряду", "grid", 3, 2, 7);
+      action(
+          l,
+          "Заполнить куб",
+          () ->
+              new AlertDialog.Builder(this)
+                  .setTitle("Заполнить все шесть граней?")
+                  .setMessage(
+                      "Текущие ярлыки куба будут заменены по алфавиту. Если приложений мало, список"
+                          + " повторится. Панель и рабочий стол сохранятся.")
+                  .setNegativeButton("Отмена", null)
+                  .setPositiveButton(
+                      "Заполнить",
+                      (dialog, which) -> {
+                        populate(false);
+                        close();
+                      })
+                  .show());
       slider(l, "Высота парения", "lift", 32, 0, 75);
       slider(l, "Размер платформы", "base", 95, 40, 125);
       choose(
