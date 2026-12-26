@@ -116,6 +116,7 @@ public class Home extends Activity implements SensorEventListener {
           .remove("aligned")
           .apply();
     scene = new Scene(this);
+    side = new SettingsPage(this);
     root.addView(scene);
     setContentView(root);
     try (InputStream in = getAssets().open("rooms.png")) {
@@ -202,6 +203,8 @@ public class Home extends Activity implements SensorEventListener {
 
   protected void onPause() {
     active = false;
+    scene.cancelGesture();
+    if (side.page != null) close();
     sensor.unregisterListener(this);
     scene.finishTurn();
     scene.save();
@@ -210,10 +213,19 @@ public class Home extends Activity implements SensorEventListener {
 
   protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
+    scene.cancelGesture();
     close();
   }
 
   public void onBackPressed() {
+    if (side.page != null) {
+      side.finish(false);
+      return;
+    }
+    if (!scene.tiles.idle()) {
+      scene.cancelGesture();
+      return;
+    }
     moving = null;
     if (holoOpen) {
       dismissHolo();
@@ -415,13 +427,28 @@ public class Home extends Activity implements SensorEventListener {
                     (dialog, i) -> {
                       set(key, i);
                       dialog.dismiss();
-                      if (key.equals("theme") && holoOpen) showTab(2);
+                      if (holoOpen) showTab(currentTab);
                       else close();
                     })
                 .show());
   }
 
+  SettingsPage side;
+
+  public boolean dispatchTouchEvent(MotionEvent e) {
+    return (side != null && side.touch(e)) || super.dispatchTouchEvent(e);
+  }
+
+  void cancelTouch(MotionEvent e) {
+    MotionEvent cancel = MotionEvent.obtain(e);
+    cancel.setAction(MotionEvent.ACTION_CANCEL);
+    super.dispatchTouchEvent(cancel);
+    cancel.recycle();
+  }
+
   void close() {
+    side.reset();
+    scene.tiles.dismissMenu();
     if (holoOpen) {
       holoOpen = false;
       if (reveal != null && reveal.isRunning() && scene.preview != 0) reveal.cancel();
@@ -548,6 +575,7 @@ public class Home extends Activity implements SensorEventListener {
     l.setAlpha(.15f);
     l.animate().translationX(0).alpha(1).setDuration(230);
     if (page == 0) {
+      tileControls(l);
       slider(l, "Размер куба, %", "size", 86, 35, 100);
       slider(l, "Высота парения", "lift", 32, 0, 75);
       slider(l, "Иконок в ряду", "grid", 3, 2, 7);
@@ -632,7 +660,20 @@ public class Home extends Activity implements SensorEventListener {
       openHolo();
       return;
     }
-    LinearLayout l = sheet("Рабочий стол", false);
+    desktopControls(sheet("Рабочий стол", false));
+  }
+
+  void tileControls(LinearLayout l) {
+    choose(l, "Стиль куба", "material", "Голографический", "Графитовый");
+    choose(l, "Обмен плиток", "swap", "А · Парение", "Б · Предварительный обмен");
+    toggle(l, "Подсветка гнезда при переносе", "socketLight");
+    slider(l, "Скорость анимаций, %", "motion", 100, 50, 180);
+  }
+
+  void desktopControls(LinearLayout l) {
+    choose(l, "Свайп от левого края", "pageStyle", "Соседняя страница", "Поверх экрана");
+    action(l, "Куб, вращение и стойка", this::openHolo);
+    tileControls(l);
     {
       action(l, "Интерьеры и обои", this::gallery);
       action(l, "Все приложения", () -> drawer(null));
@@ -1037,6 +1078,10 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   void widget() {
+    widget(null);
+  }
+
+  void widget(String pkg) {
     LinearLayout l = sheet("Добавить виджет", false);
     PackageManager pm = getPackageManager();
     List<AppWidgetProviderInfo> list = new ArrayList<>(manager.getInstalledProviders());
@@ -1044,6 +1089,7 @@ public class Home extends Activity implements SensorEventListener {
         (a, b) ->
             String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm))));
     for (AppWidgetProviderInfo info : list) {
+      if (pkg != null && !info.provider.getPackageName().equals(pkg)) continue;
       action(
           l,
           info.loadLabel(pm)

@@ -1,0 +1,348 @@
+package ru.holocube;
+
+import static java.lang.Math.*;
+
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+
+final class TileDrag {
+  final Scene s;
+  final Home h;
+  Scene.Cell source, target;
+  boolean dragging, dropping;
+  float x, y, lean, elapsed, duration, extract, edgeTime;
+  int edge;
+  LinearLayout menu;
+  final Scene.Cell[] near = new Scene.Cell[4];
+  final ArrayList<Scene.Cell> raised = new ArrayList<>();
+
+  TileDrag(Scene scene) {
+    s = scene;
+    h = s.h;
+  }
+
+  boolean idle() {
+    return source == null;
+  }
+
+  void begin(String key) {
+    source = s.pool.get(Integer.parseInt(key.substring(1)));
+    x = s.x0;
+    y = s.y0;
+    extract = lean = 0;
+    s.finishTurn();
+    showMenu(key);
+    s.invalidate();
+  }
+
+  void dismissMenu() {
+    if (menu == null) return;
+    menu = null;
+    if (!dragging) source = null;
+    s.invalidate();
+  }
+
+  void cancel() {
+    if (menu != null) h.close();
+    source = target = null;
+    dragging = dropping = false;
+    edge = 0;
+    edgeTime = 0;
+    for (Scene.Cell cell : s.pool) cell.motion.travel = 0;
+    s.invalidate();
+  }
+
+  void hideMenu() {
+    LinearLayout old = menu;
+    menu = null;
+    h.panel = null;
+    old.setEnabled(false);
+    old.animate()
+        .alpha(0)
+        .scaleX(.88f)
+        .scaleY(.88f)
+        .setDuration(115)
+        .withEndAction(() -> h.root.removeView(old));
+  }
+
+  void option(LinearLayout list, String title, Runnable run) {
+    TextView b = h.label(title, 15);
+    b.setMinHeight(h.dp(44));
+    b.setGravity(Gravity.CENTER_VERTICAL);
+    b.setBackground(h.glass(0x163f8fae, 0x214d9abc));
+    b.setOnClickListener(
+        v -> {
+          h.close();
+          try {
+            run.run();
+          } catch (RuntimeException ex) {
+            h.toast("Действие недоступно");
+          }
+        });
+    list.addView(b, -1, -2);
+  }
+
+  void showMenu(String key) {
+    String id = h.slot(key), pkg = id.split("/")[0];
+    LinearLayout l = h.box(false);
+    menu = h.panel = h.box(false);
+    menu.setBackground(h.glass(0xf0111b31, 0x888accec));
+    menu.setElevation(h.dp(12));
+    menu.setPadding(h.dp(7), h.dp(5), h.dp(7), h.dp(7));
+    ScrollView scroll = new ScrollView(h);
+    scroll.addView(l);
+    menu.addView(scroll, -1, -2);
+    TextView name = h.label(h.names.get(id), 17);
+    name.setTextColor(0xff99e2ff);
+    name.setSingleLine();
+    l.addView(name);
+    try {
+      LauncherApps apps = h.getSystemService(LauncherApps.class);
+      if (apps.hasShortcutHostPermission()) {
+        List<ShortcutInfo> shortcuts =
+            apps.getShortcuts(
+                new LauncherApps.ShortcutQuery()
+                    .setPackage(pkg)
+                    .setQueryFlags(
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+                            | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST),
+                android.os.Process.myUserHandle());
+        int count = 0;
+        if (shortcuts != null)
+          for (ShortcutInfo item : shortcuts) {
+            if (!item.isEnabled()) continue;
+            option(l, "↗   " + item.getShortLabel(), () -> apps.startShortcut(item, null, null));
+            if (++count == 3) break;
+          }
+      }
+    } catch (SecurityException ignored) {
+    }
+    option(l, "ⓘ   О приложении", () -> h.goApp(id));
+    for (AppWidgetProviderInfo info : h.manager.getInstalledProviders()) {
+      if (info.provider.getPackageName().equals(pkg)) {
+        option(l, "▦   Виджеты", () -> h.widget(pkg));
+        break;
+      }
+    }
+    option(
+        l,
+        "↗   Поделиться",
+        () ->
+            h.startActivity(
+                Intent.createChooser(
+                    new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(
+                            Intent.EXTRA_TEXT,
+                            h.names.get(id)
+                                + "\nhttps://play.google.com/store/apps/details?id="
+                                + pkg),
+                    "Поделиться")));
+    option(
+        l,
+        "↔   Переместить по касанию",
+        () -> {
+          h.moving = key;
+          h.toast("Коснитесь места на экране, кубе или панели. Назад — отмена.");
+        });
+    option(l, "⇄   Заменить", () -> h.drawer(key));
+    option(l, "＋   На рабочий стол", () -> h.add(id, h.dp(48), h.dp(145)));
+    option(l, "−   Убрать с куба", () -> h.put(key, ""));
+    option(
+        l,
+        "×   Удалить приложение",
+        () -> h.startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg))));
+    int w = min(h.dp(226), (int) s.W - h.dp(16));
+    int maxHeight = (int) max(y, s.H - y) - h.dp(38);
+    menu.measure(
+        View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+    int height = menu.getMeasuredHeight();
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, height);
+    lp.leftMargin = (int) Scene.limit(x - w * .5f, h.dp(8), s.W - w - h.dp(8));
+    lp.topMargin = (int) (y > s.H / 2 ? y - height - h.dp(30) : y + h.dp(30));
+    h.root.addView(menu, lp);
+    menu.setPivotY(y > s.H / 2 ? height : 0);
+    menu.setScaleX(.86f);
+    menu.setScaleY(.75f);
+    menu.setAlpha(0);
+    menu.animate().scaleX(1).scaleY(1).alpha(1).setDuration(180);
+  }
+
+  void touch(int a, float px, float py) {
+    if (dropping) return;
+    if (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN) {
+      cancel();
+      return;
+    }
+    if (!dragging && a == MotionEvent.ACTION_MOVE && hypot(px - s.x0, py - s.y0) > 6 * s.d) {
+      dragging = true;
+      hideMenu();
+    }
+    if (!dragging) return;
+    lean = Scene.limit(lean + (px - x) * .25f, -8, 8);
+    x = px;
+    y = py;
+    target = find();
+    if (a == MotionEvent.ACTION_UP) {
+      dropping = true;
+      elapsed = 0;
+      duration = target != null && !h.slot(target.key).isEmpty() ? 380 : 300;
+      s.save();
+    }
+    s.invalidate();
+  }
+
+  Scene.Cell find() {
+    for (Scene.Cell cell : s.cells) if (cell != source && cell.contains(x, y)) return cell;
+    return null;
+  }
+
+  void frame(float ms) {
+    raised.clear();
+    Arrays.fill(near, null);
+    if (!dragging) return;
+    lean *= exp(-ms / 90);
+    extract = min(1, extract + ms / 165);
+    if (dropping) {
+      elapsed += ms;
+      return;
+    }
+    int direction = x < s.d * 26 ? -1 : x > s.W - s.d * 26 ? 1 : 0;
+    if (edge != direction) {
+      edge = direction;
+      edgeTime = 0;
+    }
+    edgeTime += ms;
+    if (edge != 0 && edgeTime > 360 && abs(y - s.Y) < s.S * 1.8f) {
+      s.rot.turn(0, edge * min(ms, 32) * .00165, 0);
+    }
+    target = find();
+    for (Scene.Cell cell : s.cells) {
+      if (cell == source || cell == target || h.slot(cell.key).isEmpty()) continue;
+      cell.distance = (float) hypot(cell.cx - x, cell.cy - y);
+      for (int i = 0; i < 4; i++)
+        if (near[i] == null || near[i].distance > cell.distance) {
+          System.arraycopy(near, i, near, i + 1, 3 - i);
+          near[i] = cell;
+          break;
+        }
+    }
+  }
+
+  float progress() {
+    return dropping ? min(1, elapsed / duration) : 0;
+  }
+
+  void prepare(Scene.Cell cell, float ms, float pitch) {
+    float goal = 0;
+    boolean fly = false;
+    if (cell == source) goal = dragging ? 1 : .5f;
+    else if (cell == target && !h.slot(cell.key).isEmpty()) {
+      goal = 1;
+      fly = dropping || h.num("swap", 0) == 1;
+    } else
+      for (Scene.Cell other : near) if (cell == other) goal = TileMotion.wave(cell.distance, pitch);
+    cell.motion.update(ms, goal, fly);
+    if (cell.motion.lift > 0 || cell.motion.travel > 0 || cell == source) raised.add(cell);
+  }
+
+  final float[] swapping = new float[8];
+
+  void raisedTile(Canvas c, Scene.Cell cell, float pitch) {
+    float z = TileMotion.smooth(cell.motion.lift);
+    float flight = TileMotion.smooth(cell.motion.travel);
+    float dx = cell.nx * pitch * .52f * z, dy = (cell.ny * .52f - .09f) * pitch * z;
+    float scale = 1 + z * .09f;
+    // Keep the hovering tile clear of the one under the pointer.
+    float hover = TileMotion.smooth(max(0, cell.motion.lift * 2 - 1));
+    if (cell != source && hover > 0) {
+      float side = cell.cx < s.X ? -1 : 1;
+      if (cell.cx + side * pitch * 1.6f > s.W || cell.cx + side * pitch * 1.6f < 0) side = -side;
+      dx += (side * pitch * 1.05f - dx) * hover;
+      dy -= pitch * .32f * hover;
+    }
+    if (flight > 0 && source != null) {
+      dx += (source.cx - cell.cx - dx) * flight;
+      dy +=
+          (source.cy - cell.cy - dy - pitch * .25f) * flight
+              - pitch * .65f * (float) sin(PI * flight);
+    }
+    if (dropping && cell == target) {
+      float t = TileMotion.landing(progress());
+      dx += (source.cx - cell.cx - dx) * t;
+      dy += (source.cy - cell.cy - dy) * t;
+      scale += (1 - scale) * t;
+    }
+    float[] quad = cell.q;
+    if (flight > 0 && source != null) {
+      float morph =
+          dropping && cell == target
+              ? flight + (1 - flight) * TileMotion.smooth(progress())
+              : flight;
+      quad = swapping;
+      for (int i = 0; i < 8; i += 2) {
+        int a = TileMotion.corner(cell.q, i), b = TileMotion.corner(source.q, i);
+        quad[i] = cell.q[a] + morph * (source.q[b] - source.cx - cell.q[a] + cell.cx);
+        quad[i + 1] =
+            cell.q[a + 1] + morph * (source.q[b + 1] - source.cy - cell.q[a + 1] + cell.cy);
+      }
+    }
+    c.save();
+    c.translate(dx, dy);
+    c.scale(scale, scale, cell.cx, cell.cy);
+    s.tile(c, cell, quad);
+    c.restore();
+  }
+
+  void top(Canvas c, float pitch) {
+    if (!dragging) return;
+    Scene.Cell dest = target == null ? source : target;
+    float t = TileMotion.landing(progress()), f = TileMotion.smooth(extract);
+    float px = x, py = y - min(pitch * .66f, s.d * 46);
+    if (target != null) {
+      px += (dest.cx - x) * .22f;
+      py += (dest.cy - y) * .22f;
+    }
+    float startX = source.cx + source.nx * pitch * .26f;
+    float startY = source.cy + (source.ny * .26f - .045f) * pitch;
+    px = startX + (px - startX) * f;
+    py = startY + (py - startY) * f;
+    px += (dest.cx - px) * t;
+    py += (dest.cy - py) * t - pitch * .18f * (float) sin(PI * progress());
+    float r = pitch * .58f;
+    float[] quad = s.floating;
+    for (int i = 0; i < 8; i += 2) {
+      int from = TileMotion.corner(source.q, i), to = TileMotion.corner(dest.q, i);
+      float vx = source.q[from] - source.cx, vy = source.q[from + 1] - source.cy;
+      vx += (s.unit[i] * r - vx) * f;
+      vy += (s.unit[i + 1] * r - vy) * f;
+      quad[i] = px + vx + (dest.q[to] - dest.cx - vx) * t;
+      quad[i + 1] = py + vy + (dest.q[to + 1] - dest.cy - vy) * t;
+    }
+    c.save();
+    c.rotate(lean, px, py);
+    s.tile(c, source, quad);
+    c.restore();
+    if (progress() >= 1) {
+      if (target != null) {
+        h.pref
+            .edit()
+            .putString(source.key, h.slot(target.key))
+            .putString(target.key, h.slot(source.key))
+            .apply();
+        s.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        target.motion.lift = target.motion.travel = 0;
+      }
+      source.motion.lift = 0;
+      cancel();
+    }
+  }
+}

@@ -9,6 +9,7 @@ import java.util.*;
 
 class Scene extends View {
   Home h;
+  TileDrag tiles;
   final Spin spin = new Spin();
   boolean autoTurning;
   float preview;
@@ -26,6 +27,7 @@ class Scene extends View {
   Scene(Home a) {
     super(a);
     h = a;
+    tiles = new TileDrag(this);
     d = h.d;
     defaultAngle();
 
@@ -199,6 +201,9 @@ class Scene extends View {
 
   class Cell {
     String key;
+    int hue;
+    float cx, cy, nx, ny, distance;
+    final TileMotion motion = new TileMotion();
     float[] q = new float[8];
 
     Cell(String k) {
@@ -225,7 +230,7 @@ class Scene extends View {
     return "";
   }
 
-  void cube(Canvas c) {
+  void cube(Canvas c, float delta) {
     cells.clear();
     int n = h.num("grid", 3);
     float[][] axes = rot.axes();
@@ -246,59 +251,137 @@ class Scene extends View {
           q[j] = X + m * (sg * normal[0] + a * u[0] + b * v[0]);
           q[j + 1] = Y + m * (sg * normal[1] + a * u[1] + b * v[1]);
         }
-        mat.reset();
-        if (!mat.setPolyToPoly(unit, 0, q, 0, 4)) continue;
-        c.save();
-        c.concat(mat);
-        fill(alpha(0x091029, h.num("solid", 235)));
-        c.drawRect(-1, -1, 1, 1, p);
-        float r = h.num("round", 29) * .01f, g = 1 - h.num("gap", 6) * .01f;
-        int hue =
+        cell.cx = (q[0] + q[2] + q[4] + q[6]) / 4;
+        cell.cy = (q[1] + q[3] + q[5] + q[7]) / 4;
+        cell.nx = normal[0] * sg;
+        cell.ny = normal[1] * sg;
+        cell.hue =
             h.num("theme", 0) == 0
                 ? Color.HSVToColor(new float[] {(face * 39 + i * 14 + 180) % 360, .68f, 1})
                 : color;
-        fill(-1);
-        p.setShader(
-            new LinearGradient(0, -1, 0, 1, alpha(hue, 154), 0x66040a19, Shader.TileMode.CLAMP));
-        c.drawRoundRect(-g, -g, g, g, r, r, p);
-        if (h.on("glow")) {
-          line(alpha(hue, h.num("brightness", 100) * 55 / 100), .115f);
-          c.drawRoundRect(-g, -g, g, g, r, r, p);
-          line(alpha(hue, h.num("brightness", 100) * 255 / 100), .028f);
-          c.drawRoundRect(-g, -g, g, g, r, r, p);
-        }
-        line(0xbbe4faff, .026f);
-        c.drawRect(-1, -1, 1, 1, p);
-        c.restore();
-        if (h.on("glow") && i == 0) {
-          light(c, q[0], q[1], .19f * S, alpha(hue, 175));
-          light(c, q[0], q[1], .07f * S, 0xeeffffff);
-        }
-        // Remove the rotational part of the projected tile basis.
-        // A symmetric stretch keeps artwork upright even after a full flip.
-        float ax = (q[2] + q[4] - q[0] - q[6]) / 4, ay = (q[3] + q[5] - q[1] - q[7]) / 4;
-        float bx = (q[6] + q[4] - q[0] - q[2]) / 4, by = (q[7] + q[5] - q[1] - q[3]) / 4;
-        float det = abs(ax * by - ay * bx),
-            len = (float) sqrt(ax * ax + ay * ay + bx * bx + by * by + 2 * det);
-        float shear = (ax * ay + bx * by) / len;
-        mat.setValues(
-            new float[] {
-              (ax * ax + bx * bx + det) / len,
-              shear,
-              (q[0] + q[2] + q[4] + q[6]) / 4,
-              shear,
-              (ay * ay + by * by + det) / len,
-              (q[1] + q[3] + q[5] + q[7]) / 4,
-              0,
-              0,
-              1
-            });
-        c.save();
-        c.concat(mat);
-        icon(c, h.slot(cell.key), 0, 0, g * .78f);
-        c.restore();
       }
     }
+    float ms = delta * h.num("motion", 100) / 100f, pitch = 2 * S / n;
+    graphite = h.num("material", 0) == 1;
+    tiles.frame(ms);
+    for (Cell cell : cells) {
+      tiles.prepare(cell, ms, pitch);
+      if (!mat.setPolyToPoly(unit, 0, cell.q, 0, 4)) continue;
+      c.save();
+      c.concat(mat);
+      fill(graphite ? 0xff070a14 : alpha(0x091029, h.num("solid", 235)));
+      c.drawRect(-1, -1, 1, 1, p);
+      if (tiles.raised.contains(cell) || h.slot(cell.key).isEmpty()) {
+        fill(0xff0e1626);
+        c.drawRoundRect(-.91f, -.91f, .91f, .91f, .18f, .18f, p);
+        for (int j = 0; j < 4; j++) {
+          float a = (j % 2 == 0 ? -.4f : .4f), b = (j < 2 ? -.4f : .4f);
+          fill(0xff030916);
+          c.drawCircle(a, b + .08f, .19f, p);
+          fill(0xff334561);
+          c.drawCircle(a, b, .18f, p);
+          line(0x9082aada, .025f);
+          c.drawCircle(a, b, .17f, p);
+          fill(0xff162339);
+          c.drawCircle(a, b, .105f, p);
+        }
+        if (h.on("socketLight") && (cell == tiles.target || cell == tiles.source)) {
+          line(alpha(color, 75), .14f);
+          c.drawRoundRect(-.91f, -.91f, .91f, .91f, .18f, .18f, p);
+          line(color, .032f);
+          c.drawRoundRect(-.91f, -.91f, .91f, .91f, .18f, .18f, p);
+        }
+      }
+      c.restore();
+    }
+    for (Cell cell : cells) if (!tiles.raised.contains(cell)) tile(c, cell, cell.q);
+    for (Cell cell : tiles.raised) {
+      if (cell == tiles.source && tiles.dragging || cell == tiles.target) continue;
+      tiles.raisedTile(c, cell, pitch);
+    }
+    Cell target = tiles.target;
+    if (target != null && !h.slot(target.key).isEmpty()) {
+      tiles.raisedTile(c, target, pitch);
+    }
+    tiles.top(c, pitch);
+    if (tiles.dragging
+        || !tiles.raised.isEmpty() && (tiles.idle() || tiles.source.motion.lift < .5f))
+      postInvalidateOnAnimation();
+  }
+
+  final float[] floating = new float[8];
+  boolean graphite;
+  final LinearGradient bevel =
+      new LinearGradient(0, -1, 0, 1, 0x9893add5, 0x30060d1e, Shader.TileMode.CLAMP);
+  final LinearGradient graphiteFace =
+      new LinearGradient(
+          -.4f,
+          -1,
+          .4f,
+          1,
+          new int[] {0xff445474, 0xff25304c, 0xff161e34, 0xff0d1324},
+          null,
+          Shader.TileMode.CLAMP);
+
+  void tile(Canvas c, Cell cell, float[] q) {
+    if (!mat.setPolyToPoly(unit, 0, q, 0, 4)) return;
+    int hue = cell.hue;
+    float r = h.num("round", 29) * .01f, g = 1 - h.num("gap", 6) * .01f;
+    if (h.slot(cell.key).isEmpty()) {
+      c.save();
+      c.concat(mat);
+      icon(c, "", 0, 0, .68f);
+      c.restore();
+      return;
+    }
+    float depth = S / h.num("grid", 3) * .14f;
+    c.save();
+    c.translate(-cell.nx * depth, depth * (.46f - cell.ny));
+    c.concat(mat);
+    fill(graphite ? 0xff080d1d : 0x90000008);
+    c.drawRoundRect(-g, -g, g, g, r, r, p);
+    c.restore();
+    c.save();
+    c.concat(mat);
+    fill(-1);
+    p.setShader(
+        graphite
+            ? graphiteFace
+            : new LinearGradient(0, -1, 0, 1, alpha(hue, 154), 0x99040a19, Shader.TileMode.CLAMP));
+    c.drawRoundRect(-g, -g, g, g, r, r, p);
+    if (!graphite && h.on("glow")) {
+      line(alpha(hue, h.num("brightness", 100) * 55 / 100), .115f);
+      c.drawRoundRect(-g, -g, g, g, r, r, p);
+      line(alpha(hue, h.num("brightness", 100) * 255 / 100), .028f);
+      c.drawRoundRect(-g, -g, g, g, r, r, p);
+    }
+    line(graphite ? 0x907994b5 : 0xbbe4faff, graphite ? .046f : .026f);
+    if (graphite) p.setShader(bevel);
+    c.drawRoundRect(-g, -g, g, g, r, r, p);
+    c.restore();
+    // Remove the rotational part of the projected tile basis.
+    // A symmetric stretch keeps artwork upright even after a full flip.
+    float ax = (q[2] + q[4] - q[0] - q[6]) / 4, ay = (q[3] + q[5] - q[1] - q[7]) / 4;
+    float bx = (q[6] + q[4] - q[0] - q[2]) / 4, by = (q[7] + q[5] - q[1] - q[3]) / 4;
+    float det = abs(ax * by - ay * bx),
+        len = (float) sqrt(ax * ax + ay * ay + bx * bx + by * by + 2 * det);
+    float shear = (ax * ay + bx * by) / len;
+    mat.setValues(
+        new float[] {
+          (ax * ax + bx * bx + det) / len,
+          shear,
+          (q[0] + q[2] + q[4] + q[6]) / 4,
+          shear,
+          (ay * ay + by * by + det) / len,
+          (q[1] + q[3] + q[5] + q[7]) / 4,
+          0,
+          0,
+          1
+        });
+    c.save();
+    c.concat(mat);
+    icon(c, h.slot(cell.key), 0, 0, g * .78f);
+    c.restore();
   }
 
   RectF bounds = new RectF();
@@ -327,7 +410,7 @@ class Scene extends View {
     long now = SystemClock.uptimeMillis();
     float dt = min(.05f, (now - last) * .001f);
     last = now;
-    if (mode == null && h.panel == null && h.moving == null) {
+    if (mode == null && h.panel == null && h.moving == null && tiles.idle()) {
       t += dt;
       if (alignment != null) {
         if (alignment.advance(rot, now)) {
@@ -375,7 +458,7 @@ class Scene extends View {
       text(c, date, W / 2, 90 * d, 15 * d);
     }
     if (h.on("showBase")) base(c);
-    cube(c);
+    cube(c, dt * 1000);
     if (preview > 0) {
       c.restore();
       return;
@@ -410,12 +493,24 @@ class Scene extends View {
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if (key.equals("base")) h.settings(true);
         else if (key.isEmpty()) h.settings(false);
+        else if (key.startsWith("C") && h.names.containsKey(h.slot(key))) tiles.begin(key);
         else h.edit(key);
       };
+
+  void cancelGesture() {
+    removeCallbacks(hold);
+    mode = null;
+    tiles.cancel();
+  }
 
   public boolean onTouchEvent(MotionEvent e) {
     int a = e.getActionMasked();
     float x = e.getX(), y = e.getY();
+    if (!tiles.idle()) {
+      if (a == MotionEvent.ACTION_DOWN && tiles.menu != null) h.close();
+      else tiles.touch(a, x, y);
+      return true;
+    }
     if (h.holoOpen) {
       if (a == MotionEvent.ACTION_DOWN) h.dismissHolo();
       return true;
