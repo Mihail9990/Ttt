@@ -397,12 +397,24 @@ class Scene extends View {
     int n = h.num("grid", 3);
     thickness = h.num("tileDepth", 13) * .01f;
     float[][] axes = rot.axes();
+    float gap = 1 - h.num("gap", 6) * .01f, radius = h.num("round", 29) * .01f;
+    cover = h.num("iconFit", 0) == 1;
+    // Draw edge-on slabs before the cube body, so it hides their far ends.
+    // Only front-facing cells participate in hit testing.
+
     for (int face = 0; face < 6; face++) {
       int axis = face / 2, sg = face % 2 == 0 ? 1 : -1;
       float[] normal = axes[axis];
       boolean visible = normal[2] * sg > (1 + 2 * thickness / n) / 8 + .0001f;
       for (int i = 0; i < n * n; i++) {
         int index = TileProjection.index(face, i, n);
+        if (!visible
+            && thickness > 0
+            && TileProjection.rim(axes, face, i, n)
+            && !(tiles.dragging && index < pool.size() && pool.get(index) == tiles.source)
+            && !h.slot("C" + index).isEmpty()) {
+          finish.rim(c, axes, index, n, this, gap, radius);
+        }
         if (!visible
             && (tiles.source == null || index >= pool.size() || pool.get(index) != tiles.source))
           continue;
@@ -483,7 +495,7 @@ class Scene extends View {
   }
 
   final float[] floating = new float[8];
-  boolean graphite;
+  boolean graphite, cover;
   final TileFinish finish = new TileFinish();
   float thickness;
   static final Comparator<Cell> BY_DEPTH = (a, b) -> Float.compare(a.z, b.z);
@@ -535,6 +547,13 @@ class Scene extends View {
           new LinearGradient(0, -1, 0, 1, alpha(hue, 165), alpha(hue, 35), Shader.TileMode.CLAMP));
       c.drawRoundRect(-inset, -inset, inset, inset, curve, curve, p);
     }
+    String id = h.slot(cell.key);
+    Bitmap art = h.icons.get(id);
+    boolean full = cover && art != null;
+    if (full) {
+      fill(-1);
+      h.artwork.draw(c, h, id, art, q, g - .014f, Math.max(0, r - .014f), p);
+    }
     float light = cell.nz * .36f - cell.ny * .76f - cell.nx * .32f;
     fill(
         light > .4f
@@ -551,6 +570,7 @@ class Scene extends View {
     p.setShader(lightRamps[2]);
     c.drawRoundRect(-g, -g, g, g, r, r, p);
     c.restore();
+    if (full) return;
     // Remove the rotational part of the projected tile basis.
     // A symmetric stretch keeps artwork upright even after a full flip.
     float ax = (q[2] + q[4] - q[0] - q[6]) / 4, ay = (q[3] + q[5] - q[1] - q[7]) / 4;
@@ -573,7 +593,7 @@ class Scene extends View {
     c.save();
     c.concat(mat);
     float radius = g * .752f;
-    Bitmap art = h.icons.get(h.slot(cell.key));
+
     if (art != null && thickness > 0) {
       fill(-1);
       p.setColorFilter(finish.shadow);

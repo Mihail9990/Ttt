@@ -30,6 +30,7 @@ public class Home extends Activity implements SensorEventListener {
   AppWidgetManager manager;
   boolean active;
   Bitmap atlas, photo;
+  final TileArtwork artwork = new TileArtwork();
   HashMap<String, Bitmap> icons = new HashMap<>();
   LinkedHashMap<String, String> names = new LinkedHashMap<>();
 
@@ -506,6 +507,7 @@ public class Home extends Activity implements SensorEventListener {
   void cubeControls(LinearLayout l, int page) {
     if (page == 0) {
       choose(l, "Стиль куба", "material", "Голографический", "Графитовый");
+      choose(l, "Иконки на кубе", "iconFit", "На подложке", "На всю плитку");
       slider(l, "Толщина плиток, %", "tileDepth", 13, 0, 22);
       slider(l, "Размер куба, %", "size", 86, 35, 100);
       slider(l, "Высота парения", "lift", 32, 0, 75);

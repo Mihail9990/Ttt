@@ -81,6 +81,20 @@ final class TileFinish {
     float winding =
         (front[12] - front[0]) * (front[37] - front[1])
             - (front[13] - front[1]) * (front[36] - front[0]);
+    strips(c, winding, false);
+  }
+
+  // The projected front can collapse to a line or reverse winding. Project
+  // both rings directly and use the physical face orientation for culling.
+  void rim(Canvas c, float[][] axes, int slot, int grid, Scene scene, float gap, float radius) {
+    contour(gap, radius);
+    TileProjection.contour(
+        front, outline, axes, slot, grid, scene.X, scene.Y, scene.S, scene.thickness);
+    TileProjection.contour(back, outline, axes, slot, grid, scene.X, scene.Y, scene.S, 0);
+    strips(c, (slot / (grid * grid)) % 2 == 0 ? 1 : -1, true);
+  }
+
+  void strips(Canvas c, float winding, boolean rim) {
     paint.setStyle(Paint.Style.FILL_AND_STROKE);
     paint.setStrokeWidth(.65f);
     paint.setStrokeJoin(Paint.Join.ROUND);
@@ -90,7 +104,7 @@ final class TileFinish {
       float dx = back[i] - front[i], dy = back[i + 1] - front[i + 1];
       if ((x * dy - y * dx) * winding >= 0) continue;
       float light = (float) ((.42f * y - .9f * x) * signum(winding) / max(.001, hypot(x, y)));
-      int shade = (int) (24 - 15 * light);
+      int shade = rim ? (int) (37 - 14 * light) : (int) (24 - 15 * light);
       paint.setColor(Color.rgb(shade, shade + 7, shade * 2 + 11));
       wall.rewind();
       wall.moveTo(front[i], front[i + 1]);
@@ -99,6 +113,12 @@ final class TileFinish {
       wall.lineTo(back[i], back[i + 1]);
       wall.close();
       c.drawPath(wall, paint);
+      if (rim) {
+        paint.setColor(0x93040916);
+        c.drawLine(back[i], back[i + 1], back[j], back[j + 1], paint);
+        paint.setColor(0x9baec7ee);
+        c.drawLine(front[i], front[i + 1], front[j], front[j + 1], paint);
+      }
     }
   }
 
