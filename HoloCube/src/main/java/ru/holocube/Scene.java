@@ -254,15 +254,6 @@ class Scene extends View {
     }
     fill(-1);
     c.drawBitmap(b, null, iconBox(x, y, r), p);
-    Integer count = Badges.counts.get(id.split("/")[0]);
-    if (count != null) {
-      fill(0xffed3760);
-      c.drawCircle(x + r * .7f, y - r * .7f, r * .39f, p);
-      fill(-1);
-      p.setTextSize(r * .44f);
-      p.setTextAlign(Paint.Align.CENTER);
-      c.drawText("" + min(99, count), x + r * .7f, y - r * .55f, p);
-    }
   }
 
   protected void onDraw(Canvas c) {
@@ -410,7 +401,6 @@ class Scene extends View {
         }
         if (!moved && !key.equals("base") && !key.isEmpty() && !stop) h.launchSlot(key);
         if (key.isEmpty() && y0 - y > 38 * d) h.drawer(null);
-        if (key.isEmpty() && y - y0 > 45 * d) h.shade();
       }
     }
     return true;

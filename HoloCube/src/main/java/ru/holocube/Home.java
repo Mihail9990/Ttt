@@ -251,15 +251,6 @@ public class Home extends Activity implements SensorEventListener {
     }
   }
 
-  void shade() {
-    try {
-      Object s = getSystemService("statusbar");
-      s.getClass().getMethod("expandNotificationsPanel").invoke(s);
-    } catch (Exception e) {
-      toast("Потяните от верхнего края экрана");
-    }
-  }
-
   Rect source(int i) {
     int w = atlas.getWidth() / 3, h = atlas.getHeight() / 2;
     return new Rect(i % 3 * w + 3, i / 3 * h + 3, (i % 3 + 1) * w - 3, (i / 3 + 1) * h - 3);
@@ -482,10 +473,6 @@ public class Home extends Activity implements SensorEventListener {
       slider(l, "Плотность стекла панели", "dockAlpha", 181, 0, 255);
       slider(l, "Размер значков панели", "dock", 24, 15, 29);
       action(l, "Выбрать домашний экран", () -> go(Settings.ACTION_HOME_SETTINGS));
-      action(
-          l,
-          "Доступ к уведомлениям для счётчиков",
-          () -> go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
       action(l, "Настройки Android", () -> go(Settings.ACTION_SETTINGS));
     }
   }
