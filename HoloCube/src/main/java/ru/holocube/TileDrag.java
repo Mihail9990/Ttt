@@ -17,6 +17,36 @@ final class TileDrag {
   final Home h;
   Scene.Cell source, target;
   boolean dragging, dropping;
+  String drawerId;
+
+  void fromDrawer(String id, float px, float py) {
+    // This temporary tile has no slot. The drawer always keeps the original app.
+    drawerId = id;
+    source = s.new Cell("M");
+    source.hue = h.tint();
+    source.nz = 1;
+    dragging = true;
+    extract = 1;
+    lean = 0;
+    x = px;
+    y = py;
+    s.externalDrag = true;
+    s.invalidate();
+  }
+
+  void dropDrawer(float cx, float cy, float radius) {
+    source.cx = cx;
+    source.cy = cy;
+    for (int i = 0; i < 8; i += 2) {
+      source.q[i] = cx + s.unit[i] * radius;
+      source.q[i + 1] = cy + s.unit[i + 1] * radius;
+    }
+    dropping = true;
+    elapsed = 0;
+    duration = h.slot(target.key).isEmpty() ? 310 : 650;
+    s.save();
+    s.invalidate();
+  }
   float x, y, lean, elapsed, duration, extract;
 
   LinearLayout menu;
@@ -53,6 +83,7 @@ final class TileDrag {
   void cancel() {
     if (menu != null) h.close();
     source = target = null;
+    drawerId = null;
     dragging = dropping = false;
     s.endEdge();
     for (Scene.Cell shortcut : s.quick) shortcut.motion.travel = 0;
@@ -204,6 +235,7 @@ final class TileDrag {
   }
 
   Scene.Cell find() {
+    if (drawerId != null && h.folderTarget("", x, y) != null) return null;
     Scene.Cell shortcut = s.quickAt(x, y);
     if (shortcut != null) return shortcut == source ? null : shortcut;
     Scene.Cell picked = s.pick(x, y);
@@ -221,16 +253,19 @@ final class TileDrag {
       return;
     }
     target = find();
-    for (Scene.Cell cell : s.cells) {
-      if (cell == source || cell == target || h.slot(cell.key).isEmpty()) continue;
-      cell.distance = (float) hypot(cell.cx - x, cell.cy - y);
-      for (int i = 0; i < 4; i++)
-        if (near[i] == null || near[i].distance > cell.distance) {
-          System.arraycopy(near, i, near, i + 1, 3 - i);
-          near[i] = cell;
-          break;
-        }
+    if (target != null && target.key.startsWith("D")) {
+      for (int i = 0; i < s.panel.count; i++) consider(s.quick[i]);
+    } else {
+      for (Scene.Cell cell : s.cells) consider(cell);
     }
+  }
+
+  private final float[] distances = new float[4];
+
+  private void consider(Scene.Cell cell) {
+    if (cell == source || cell == target || h.slot(cell.key).isEmpty()) return;
+    cell.distance = (float) hypot(cell.cx - x, cell.cy - y);
+    TileMotion.consider(near, distances, cell, cell.distance);
   }
 
   float progress() {
@@ -243,9 +278,14 @@ final class TileDrag {
     if (cell == source) goal = dragging ? 1 : .5f;
     else if (cell == target && !h.slot(cell.key).isEmpty()) {
       goal = 1;
-      fly = dropping || h.num("swap", 0) == 1;
-    } else
-      for (Scene.Cell other : near) if (cell == other) goal = TileMotion.wave(cell.distance, pitch);
+      fly = TileMotion.preSwap(drawerId != null, dropping, h.num("swap", 0));
+    } else {
+      for (Scene.Cell other : near) {
+        if (cell != other) continue;
+        goal = TileMotion.wave(cell.distance, cell.key.startsWith("D") ? s.panel.step : pitch);
+        if (drawerId != null && target != null) goal = max(.2f, goal);
+      }
+    }
     cell.motion.update(ms, goal, fly);
     if (cell.motion.lift > 0 || cell.motion.travel > 0 || cell == source) raised.add(cell);
   }
@@ -253,6 +293,7 @@ final class TileDrag {
   final float[] swapping = new float[8];
 
   void raisedTile(Canvas c, Scene.Cell cell, float pitch) {
+    if (cell.key.startsWith("D")) pitch = s.panel.radius * 2;
     float z = TileMotion.smooth(cell.motion.lift);
     float flight = TileMotion.smooth(cell.motion.travel);
     float dx = cell.nx * pitch * .52f * z, dy = (cell.ny * .52f - .09f) * pitch * z;
@@ -266,13 +307,24 @@ final class TileDrag {
       dx += (side * pitch * 1.05f - dx) * hover;
       dy -= pitch * .32f * hover;
     }
+    if (drawerId != null && cell == target) {
+      // Keep the lifted tile fully on screen, even at the top edge.
+      float margin = min(.75f * pitch, min(s.W, s.H) * .5f);
+      dx = Scene.limit(cell.cx + dx, margin, s.W - margin) - cell.cx;
+      dy = Scene.limit(cell.cy + dy, margin, s.H - margin) - cell.cy;
+    }
     if (flight > 0 && source != null) {
       dx += (source.cx - cell.cx - dx) * flight;
       dy +=
           (source.cy - cell.cy - dy - pitch * .25f) * flight
               - pitch * .65f * (float) sin(PI * flight);
     }
-    if (dropping && cell == target) {
+    if (dropping && cell == target && drawerId != null) {
+      float exit = TileMotion.drawerExit(progress());
+      dx += (s.W * .5f - cell.cx - dx) * exit;
+      dy += (s.H + pitch - cell.cy - dy) * exit;
+      scale *= 1 - .9f * exit;
+    } else if (dropping && cell == target) {
       float t = TileMotion.landing(progress());
       dx += (source.cx - cell.cx - dx) * t;
       dy += (source.cy - cell.cy - dy) * t;
@@ -301,6 +353,17 @@ final class TileDrag {
 
   void top(Canvas c, float pitch) {
     if (!dragging) return;
+    if (drawerId != null) {
+      if (!dropping) return; // The drawer overlay follows the finger until release.
+      float t = h.slot(target.key).isEmpty() ? TileMotion.smooth(progress())
+          : TileMotion.drawerSeat(progress());
+      TileMotion.drawerQuad(s.floating, source.q, target.q, t);
+      boolean dock = target.key.startsWith("D");
+      s.paintTile(c, target, t == 1 ? target.q : s.floating, drawerId,
+          dock ? s.fit("dockFit") : s.cover, dock);
+      if (progress() >= 1) complete();
+      return;
+    }
     Scene.Cell dest = target == null ? source : target;
     float t = TileMotion.landing(progress()), f = TileMotion.smooth(extract);
     float px = x, py = y - min(pitch * .66f, s.d * 46);
@@ -334,11 +397,9 @@ final class TileDrag {
   void complete() {
     if (!dropping) return;
     if (target != null) {
-      h.pref
-          .edit()
-          .putString(source.key, h.slot(target.key))
-          .putString(target.key, h.slot(source.key))
-          .apply();
+      SharedPreferences.Editor edit = h.pref.edit();
+      if (drawerId == null) edit.putString(source.key, h.slot(target.key));
+      edit.putString(target.key, drawerId == null ? h.slot(source.key) : drawerId).apply();
       s.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
       target.motion.lift = target.motion.travel = 0;
     }

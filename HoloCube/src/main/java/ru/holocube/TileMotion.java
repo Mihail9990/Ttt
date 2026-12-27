@@ -29,8 +29,86 @@ final class TileMotion {
     return (start + (cross > 0 ? index : -index) + 8) % 8;
   }
 
+  static <T> void consider(T[] near, float[] distances, T tile, float distance) {
+    for (int i = 0; i < near.length; i++) {
+      if (near[i] != null && distances[i] <= distance) continue;
+      int rest = near.length - i - 1;
+      System.arraycopy(near, i, near, i + 1, rest);
+      System.arraycopy(distances, i, distances, i + 1, rest);
+      near[i] = tile;
+      distances[i] = distance;
+      return;
+    }
+  }
+
+  static void drawerQuad(float[] out, float[] from, float[] dest, float t) {
+    for (int i = 0; i < 8; i += 2) {
+      int to = corner(dest, i);
+      out[i] = from[i] + (dest[to] - from[i]) * t;
+      out[i + 1] = from[i + 1] + (dest[to + 1] - from[i + 1]) * t;
+    }
+  }
+
+  // Give the new tile time to seat before sending the displaced one down.
+  static float drawerSeat(float progress) {
+    return smooth(Math.min(1, progress * 2));
+  }
+
+  static float drawerExit(float progress) {
+    return smooth(Math.max(0, progress * 2 - 1));
+  }
+
+  static boolean preSwap(boolean drawer, boolean dropping, int style) {
+    return !drawer && (dropping || style == 1);
+  }
+
   static float landing(float t) {
     float u = t - 1;
     return 1 + u * u * (1.85f * u + .85f);
+  }
+}
+
+// D0..D4 always occupy the bottom row, including after collapsing the panel.
+final class DockLayout {
+  static final int COLUMNS = 5, MAX_ROWS = 4;
+  int count;
+  float top, bottom, step, radius, lastY, left, width, gap;
+
+  void layout(float w, float h, float d, int rows, int icon) {
+    rows = Math.max(1, Math.min(MAX_ROWS, rows));
+    count = COLUMNS * rows;
+    left = 12 * d;
+    width = w - 2 * left;
+    gap = 2 * d;
+    bottom = h - 11 * d;
+    step = Math.min(66 * d, h * .46f / rows);
+    lastY = bottom - step / 2;
+    top = bottom - step * rows;
+    radius = Math.min(Math.min(width * .082f, icon * d), step * .445f);
+  }
+
+  float x(int index) {
+    return left + width * (index % COLUMNS + .5f) / COLUMNS;
+  }
+
+  float y(int index) {
+    return lastY - step * (index / COLUMNS);
+  }
+
+  int hit(float x, float y) {
+    if (x < 0 || x >= width + 2 * left || y < top - gap || y > bottom + gap) return -1;
+    int row = Math.max(0, Math.min(count / COLUMNS - 1, (int) ((bottom - y) / step)));
+    int col = Math.max(0, Math.min(COLUMNS - 1, (int) ((x - left) / width * COLUMNS)));
+    return row * COLUMNS + col;
+  }
+
+  float maxBase(float radius) {
+    return top - 5 * gap - .3f * radius;
+  }
+
+  float fit(float size, float radius, float liftRatio) {
+    float height = (liftRatio + 1.84f) * size + radius * .3f;
+    return Math.min(1, Math.min((top - 11 * gap) / height,
+        (width + 2 * left) / (2 * Math.max(1.84f * size, radius))));
   }
 }

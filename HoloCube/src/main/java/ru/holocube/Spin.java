@@ -28,6 +28,8 @@ final class Spin {
   }
 
   Mode mode = Mode.FREE;
+  int magnet = 50;
+  private final Rotation rawArc = new Rotation();
   private boolean horizontal;
   private double previousX, previousY;
   final Rotation origin = new Rotation();
@@ -51,6 +53,7 @@ final class Spin {
       Rotation pose, double offsetX, double offsetY, double size, double sensitivity, long now) {
     stop();
     origin.copy(pose);
+    rawArc.copy(pose);
     previousX = previousY = 0;
     startX = offsetX;
     startY = offsetY;
@@ -101,7 +104,10 @@ final class Spin {
 
   void drag(Rotation pose, double dx, double dy, long now) {
     if (mode == Mode.ARC || mode == Mode.COMBINED) {
-      arc(pose, dx, dy);
+      // Keep the unsnapped arc independent of event frequency.
+      arc(rawArc, dx, dy);
+      pose.copy(rawArc);
+      if (mode == Mode.COMBINED) attract(pose);
       remember(now);
       return;
     }
@@ -139,22 +145,25 @@ final class Spin {
     }
     pose.copy(origin);
     pose.turn(x, y, z);
-    if (mode == Mode.MAGNET) {
-      // Pull only near a face so crossing the midpoint never jumps to another face.
-      Rotation q = FaceAlignment.nearest(pose);
-      double t = max(0, (FaceAlignment.dot(pose, q) - .95) / .05);
-      double pull = .45 * t * t;
-      pose.w += pull * (q.w - pose.w);
-      pose.x += pull * (q.x - pose.x);
-      pose.y += pull * (q.y - pose.y);
-      pose.z += pull * (q.z - pose.z);
-      double norm = sqrt(FaceAlignment.dot(pose, pose));
-      pose.w /= norm;
-      pose.x /= norm;
-      pose.y /= norm;
-      pose.z /= norm;
-    }
+    if (mode == Mode.MAGNET) attract(pose);
     remember(now);
+  }
+
+  private void attract(Rotation pose) {
+    if (magnet == 0) return;
+    Rotation q = FaceAlignment.nearest(pose);
+    double range = .025 + magnet * .0005;
+    double t = max(0, 1 - (1 - FaceAlignment.dot(pose, q)) / range);
+    double pull = magnet * .009 * t * t;
+    pose.w += pull * (q.w - pose.w);
+    pose.x += pull * (q.x - pose.x);
+    pose.y += pull * (q.y - pose.y);
+    pose.z += pull * (q.z - pose.z);
+    double norm = sqrt(FaceAlignment.dot(pose, pose));
+    pose.w /= norm;
+    pose.x /= norm;
+    pose.y /= norm;
+    pose.z /= norm;
   }
 
   private void remember(long now) {
@@ -170,7 +179,8 @@ final class Spin {
   }
 
   boolean slowing() {
-    return wx * wx + wy * wy + wz * wz < .09;
+    double threshold = mode.magnetic() ? .06 + .000096 * magnet * magnet : .3;
+    return wx * wx + wy * wy + wz * wz < threshold * threshold;
   }
 
   void release(long now, int power, int brake, boolean snap) {

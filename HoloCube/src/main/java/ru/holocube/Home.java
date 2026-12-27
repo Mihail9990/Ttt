@@ -61,7 +61,7 @@ public class Home extends Activity implements SensorEventListener {
     if (key.equals("rotationMode")) {
       scene.finishTurn();
       if (side.preview != null) side.preview.finishTurn();
-      if (rotationMode().locks()) scene.settle(android.os.SystemClock.uptimeMillis());
+      if (scene.snapEnabled() && rotationMode().locks()) scene.settle(android.os.SystemClock.uptimeMillis());
     }
     if (key.equals("room")) updateWall();
     if (side != null
@@ -592,6 +592,10 @@ public class Home extends Activity implements SensorEventListener {
       choose(l, "Режим вращения", "rotationMode", modes);
       Spin.Mode style = rotationMode();
       l.addView(label(style.hint, 13));
+      if (style.magnetic()) {
+        slider(l, "Сила притяжения, %", "magnet", 50, 0, 100);
+        l.addView(label("При 0% куб остаётся под выбранным углом. Чем выше сила, тем раньше грань притягивается.", 13));
+      }
       if (style == Spin.Mode.MECHANICAL) toggle(l, "Звук фиксации", "gearSound");
       if (!style.locks()) toggle(l, "Автовыравнивание граней", "snapFaces");
       slider(l, "Скорость доводки", "snapSpeed", 50, 0, 100);
@@ -679,6 +683,8 @@ public class Home extends Activity implements SensorEventListener {
         gallery(l);
         break;
       case 7:
+        slider(l, "Рядов по 5 мест", "dockRows", 1, 1, DockLayout.MAX_ROWS);
+        l.addView(label("Новые ряды добавляются сверху. Ярлыки скрытых рядов сохраняются.", 13));
         choose(l, "Иконки панели", "dockFit", "Как на кубе", "На подложке", "На всю плитку");
         slider(l, "Плотность стекла панели", "dockAlpha", 181, 0, 255);
         slider(l, "Размер значков панели", "dock", 24, 15, 29);

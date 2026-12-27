@@ -40,7 +40,7 @@ final class DrawerGesture {
     if (preview == null) return false;
     h.root.removeView(preview);
     preview = null;
-    h.scene.endEdge();
+    h.scene.tiles.cancel();
     return true;
   }
 
@@ -68,12 +68,22 @@ final class DrawerGesture {
     y = e.getY() - origin[1];
     if (preview != null) {
       moved |= Math.hypot(x - x0, y - y0) > h.dp(7);
-      if (moved) s.rotateAtEdge(x, y);
+      if (moved) {
+        if (s.tiles.idle()) s.tiles.fromDrawer(preview.id, x, y);
+        s.tiles.touch(MotionEvent.ACTION_MOVE, x, y);
+      }
       preview.invalidate();
       if (a == MotionEvent.ACTION_UP) {
         String id = preview.id;
-        cancel();
-        if (moved && x >= 0 && x < s.W && y >= 0 && y < s.H) h.place(id, "", x, y);
+        boolean inside = moved && x >= 0 && x < s.W && y >= 0 && y < s.H;
+        if (inside && s.tiles.target != null) {
+          s.tiles.dropDrawer(preview.centerX(), preview.centerY(), preview.tile.getWidth() * .5f);
+          h.root.removeView(preview);
+          preview = null;
+        } else {
+          cancel();
+          if (inside) h.place(id, "", x, y);
+        }
       }
       return true;
     }
@@ -126,6 +136,14 @@ final class DrawerGesture {
       setElevation(h.dp(16));
     }
 
+    float centerX() {
+      return Scene.limit(x, 38 * h.d, h.scene.W - 38 * h.d);
+    }
+
+    float centerY() {
+      return y < 150 * h.d ? y + 100 * h.d : y - 74 * h.d;
+    }
+
     protected void onDraw(Canvas c) {
       Scene s = h.scene;
       float d = h.d;
@@ -157,8 +175,8 @@ final class DrawerGesture {
       paint.setStrokeWidth(3 * d);
       paint.setColor(0xff9af8ff);
       c.drawPath(outline, paint);
-      float cx = Scene.limit(x, 38 * d, getWidth() - 38 * d);
-      float cy = y < 150 * d ? y + 100 * d : y - 74 * d;
+      float cx = centerX();
+      float cy = centerY();
       c.drawLine(x, y, cx, cy, paint);
       paint.setStyle(Paint.Style.FILL);
       c.drawCircle(x, y, 5 * d, paint);

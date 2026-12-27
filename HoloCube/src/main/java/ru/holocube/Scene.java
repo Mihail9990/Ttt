@@ -20,7 +20,7 @@ class Scene extends View {
   final float[] unit = TileProjection.UNIT;
   String time = "", date = "";
   long minute = -1;
-  float W, H, X, Y, B, S, R, d, dock, t;
+  float W, H, X, Y, B, S, R, d, t;
   long last;
   int color;
 
@@ -28,6 +28,7 @@ class Scene extends View {
     super(a);
     h = a;
     tiles = new TileDrag(this);
+    for (int i = 0; i < quick.length; i++) quick[i] = new Cell("D" + i);
     d = h.d;
     defaultAngle();
 
@@ -59,12 +60,14 @@ class Scene extends View {
   FaceAlignment alignment;
 
   boolean snapEnabled() {
+    if (h.rotationMode().magnetic()) return h.num("magnet", 50) > 0;
     return h.rotationMode().locks() || h.pref.getBoolean("snapFaces", false);
   }
 
   void beginSpin(Rotation pose, float x, float y, long now) {
     alignment = null;
     spin.mode = h.rotationMode();
+    spin.magnet = h.num("magnet", 50);
     spin.begin(pose, x - X, y - Y, S, h.num("speed", 65) * .015, now);
   }
 
@@ -81,7 +84,9 @@ class Scene extends View {
   void settle(Rotation pose, long now, Rotation target) {
     spin.stop();
     if (snapEnabled()) {
-      alignment = new FaceAlignment(pose, now, h.num("snapSpeed", 50), h.num("snapSmooth", 60),
+      int speed = h.num("snapSpeed", 50);
+      if (h.rotationMode().magnetic()) speed += (h.num("magnet", 50) - 50) / 2;
+      alignment = new FaceAlignment(pose, now, speed, h.num("snapSmooth", 60),
           target, h.rotationMode().magnetic());
       postInvalidateOnAnimation();
     } else if (!preview) save();
@@ -122,7 +127,7 @@ class Scene extends View {
 
   void rotateAtEdge(float x, float y) {
     if (boundary.active != 0) return;
-    if (y >= dock - 35 * d) {
+    if (y >= panel.top - panel.gap) {
       return;
     }
     // A drag arriving from the dock or drawer must enter the cube first.
@@ -162,13 +167,12 @@ class Scene extends View {
     invalidate();
   }
 
-  final Cell[] quick = {
-    new Cell("D0"), new Cell("D1"), new Cell("D2"), new Cell("D3"), new Cell("D4")
-  };
+  final DockLayout panel = new DockLayout();
+  final Cell[] quick = new Cell[DockLayout.MAX_ROWS * DockLayout.COLUMNS];
 
   Cell quickAt(float x, float y) {
-    if (y < dock - 35 * d || y > dock + 35 * d || x < 0 || x >= W) return null;
-    return quick[(int) limit((x - 12 * d) / (W - 24 * d) * 5, 0, 4)];
+    int i = panel.hit(x, y);
+    return panel.count == 0 || i < 0 ? null : quick[i];
   }
 
   void save() {
@@ -217,7 +221,7 @@ class Scene extends View {
   }
 
   void drawBar(Canvas c) {
-    float left = 12 * d, right = W - left, top = dock - 33 * d, bottom = dock + 33 * d;
+    float left = 12 * d, right = W - left, top = panel.top, bottom = panel.bottom;
     int a = h.num("dockAlpha", 181);
     fill(-1);
     p.setShader(
@@ -241,14 +245,14 @@ class Scene extends View {
             null,
             Shader.TileMode.CLAMP));
     c.drawRoundRect(left, top, right, bottom, 33 * d, 33 * d, p);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < panel.count; i++) {
       Cell cell = quick[i];
-      float r = min((right - left) * .082f, d * h.num("dock", 24));
-      cell.cx = left + (right - left) * (i + .5f) / 5;
-      cell.cy = dock;
+      float r = panel.radius;
+      cell.cx = panel.x(i);
+      cell.cy = panel.y(i);
       for (int j = 0; j < 8; j += 2) {
         cell.q[j] = cell.cx + r * unit[j];
-        cell.q[j + 1] = dock + r * unit[j + 1];
+        cell.q[j + 1] = cell.cy + r * unit[j + 1];
       }
       cell.nz = 1;
       cell.hue = color;
@@ -256,7 +260,7 @@ class Scene extends View {
         Bitmap icon = h.icons.get(h.slot(cell.key));
         int tint = icon == null ? color : icon.getPixel(icon.getWidth() / 3, icon.getHeight() / 3);
         c.save();
-        c.translate(cell.cx, bottom);
+        c.translate(cell.cx, cell.cy + panel.step / 2);
         c.scale(1, .34f);
         light(c, 0, 0, r * 1.42f, alpha(tint, 116));
         c.restore();
@@ -490,12 +494,14 @@ class Scene extends View {
     cells.sort(BY_DEPTH);
     tiles.frame(ms);
     if (!preview)
-      for (Cell shortcut : quick) {
+      for (int i = 0; i < panel.count; i++) {
+        Cell shortcut = quick[i];
         tiles.prepare(shortcut, ms, pitch);
-        if (!tiles.raised.contains(shortcut)) tile(c, shortcut, shortcut.q);
+        if (!tiles.raised.contains(shortcut) && !(shortcut == tiles.target && tiles.dropping))
+          tile(c, shortcut, shortcut.q);
         else {
           line(alpha(color, 190), 1.4f * d);
-          c.drawCircle(shortcut.cx, shortcut.cy, min(W * .082f, 29 * d), p);
+          c.drawCircle(shortcut.cx, shortcut.cy, panel.radius, p);
         }
       }
     for (Cell cell : cells) {
@@ -528,7 +534,9 @@ class Scene extends View {
       }
       c.restore();
     }
-    for (Cell cell : cells) if (!tiles.raised.contains(cell)) tile(c, cell, cell.q);
+    for (Cell cell : cells)
+      if (!tiles.raised.contains(cell) && !(cell == tiles.target && tiles.dropping))
+        tile(c, cell, cell.q);
     for (Cell cell : tiles.raised) {
       if (cell == tiles.source && tiles.dragging || cell == tiles.target) continue;
       tiles.raisedTile(c, cell, pitch);
@@ -702,7 +710,7 @@ class Scene extends View {
     float dt = min(.05f, (now - last) * .001f);
     last = now;
     if (boundary.active != 0) {
-      boundary.advance(rot, dt * 1000);
+      if (!tiles.dropping) boundary.advance(rot, dt * 1000);
       if (boundary.active == 0 && !externalDrag && !tiles.dragging) endEdge();
       postInvalidateOnAnimation();
     } else if (mode == null
@@ -719,17 +727,21 @@ class Scene extends View {
       }
     }
     h.wall(c, W, H, p);
-    dock = H - 44 * d;
-    float w = min(W, (dock - 46 * d) * .88f);
+    panel.layout(W, H, d, h.num("dockRows", 1), h.num("dock", 24));
+    float w = min(W, (panel.top - 13 * d) * .88f);
     int room = h.num("room", 0);
     float fy = h.f("y" + room, .78f);
     float depth = h.on("depth") ? 1 + (fy - .78f) * .4f : 1;
     S = w * .233f * h.num("size", 86) / 86 * depth;
     R = w * .34f * h.num("base", 95) / 100 * depth;
-    float span = max(S * 1.8f, R);
+    float liftRatio = 1.94f + h.num("lift", 32) * .01f;
+    float fit = panel.fit(S, R, liftRatio);
+    S *= fit;
+    R *= fit;
+    float span = max(S * 1.84f, R);
     X = limit(h.f("x" + room, .5f) * W, span, W - span);
-    float lift = S * (1.94f + h.num("lift", 32) * .01f) + 8 * d;
-    B = limit(fy * H, min(dock - 43 * d - R * .3f, lift + S * 1.8f), dock - 43 * d - R * .3f);
+    float lift = S * liftRatio + 8 * d;
+    B = limit(fy * H, lift + S * 1.84f + 3 * d, panel.maxBase(R));
     Y = B - lift + (h.on("float") ? d * 3 * (float) sin(t * 1.75) : 0);
     color = h.tint();
     if (h.side.page == null && h.on("clock") && Y - S * 1.74f > 105 * d) {
