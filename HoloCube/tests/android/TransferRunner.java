@@ -44,6 +44,7 @@ public class TransferRunner extends Instrumentation {
           s.onDraw(canvas);
           check(s.panel.count == 20 && s.B + s.R*.3f < s.panel.top,"panel");
           for(int k=0;k<20;k++) check(s.quickAt(s.quick[k].cx,s.quick[k].cy)==s.quick[k],"D"+k);
+          checkCaptureSlider();
           checkTargets();
           transfer(0,s.pool.get(40),"cube");
           transfer(1,s.quick[19],"panel");
@@ -57,7 +58,7 @@ public class TransferRunner extends Instrumentation {
         finally {h.pref=real;}
       });
       if(error!=null) throw error;
-      result.putString("stream","PASS sticky targets, exit, reaction, cube, dock, both menus, four neighbours, hover, return, magnet, cancel, empty, 834 cube and 50 dock hits");
+      result.putString("stream","PASS capture slider, sticky targets, exit, reaction, cube, dock, both menus, four neighbours, hover, return, magnet, cancel, empty, 834 cube and 50 dock hits");
       finish(Activity.RESULT_OK,result);
     } catch(Throwable e) {
       result.putString("stream",android.util.Log.getStackTraceString(e));
@@ -103,6 +104,35 @@ public class TransferRunner extends Instrumentation {
     drag.y = y;
     drag.target = drag.find();
     check(drag.target == expected, "target at " + x + "," + y);
+  }
+
+  void checkCaptureSlider() {
+    android.widget.LinearLayout controls = h.box(false);
+    h.category(controls, 4);
+    android.widget.SeekBar slider = null;
+    for (int i = 1; i < controls.getChildCount(); i++) {
+      View label = controls.getChildAt(i - 1);
+      if (label instanceof android.widget.TextView &&
+          ((android.widget.TextView) label).getText().toString().startsWith("Зона переключения")) {
+        slider = (android.widget.SeekBar) controls.getChildAt(i);
+        break;
+      }
+    }
+    check(slider != null && slider.getMax() == 30 && slider.getProgress() == 0, "default 70%");
+    for (int percent : new int[]{71, 80, 90, 95, 100, 70}) {
+      slider.setProgress(percent - 70);
+      check(h.num(TileMotion.CAPTURE_KEY, -1) == percent, "saved capture area");
+      for (Scene.Cell[] pair : new Scene.Cell[][] {
+          {s.quick[1], s.quick[2]}, {s.pool.get(40), s.pool.get(41)}}) {
+        Scene.Cell a = pair[0], b = pair[1];
+        point(a, a.cx, a.cy);
+        float radius = b.cx - b.q[0];
+        float fraction = (float) Math.sqrt(percent / 100.0);
+        if (percent < 100) point(a, b.cx - radius * (fraction + .02f), b.cy);
+        point(b, b.cx - radius * (fraction - .02f), b.cy);
+      }
+    }
+    s.tiles.target = null;
   }
 
   void checkTargets() {

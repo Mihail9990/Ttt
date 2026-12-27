@@ -1,6 +1,14 @@
 package ru.holocube;
 
 final class TileMotion {
+  static final String CAPTURE_KEY = "captureArea";
+  static final int DEFAULT_CAPTURE = 70;
+
+  // Scale the pointer inversely so the central polygon covers the selected area.
+  static float captureScale(int percent) {
+    return (float) Math.sqrt(100.0 / Math.max(DEFAULT_CAPTURE, Math.min(100, percent)));
+  }
+
   float lift, travel;
 
   static float approach(float value, float goal, float step) {

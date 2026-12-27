@@ -671,6 +671,8 @@ public class Home extends Activity implements SensorEventListener {
           choose(l, "Анимация меню", "menu", "Сборка куба", "Стекло", "Проекция");
         }
         choose(l, "Обмен плиток", "swap", "А · Парение", "Б · Предварительный обмен");
+        slider(l, "Зона переключения, %", TileMotion.CAPTURE_KEY, TileMotion.DEFAULT_CAPTURE, TileMotion.DEFAULT_CAPTURE, 100);
+        l.addView(label("Чем меньше зона, тем ближе к центру соседней плитки нужно подвести палец. Действует на кубе и панели. Диапазон от 70 до 100%. По умолчанию 70%.", 13));
         toggle(l, "Подсветка гнезда при переносе", "socketLight");
         slider(l, "Скорость анимаций, %", "motion", 100, 50, 180);
         slider(l, "", HoldTime.APP, 10, 1, 10);

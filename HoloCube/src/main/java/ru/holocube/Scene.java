@@ -411,9 +411,8 @@ class Scene extends View {
       key = k;
     }
 
-    // Scaling both axes by sqrt(.70) preserves 70% of the projected area.
     boolean captures(float x, float y) {
-      float scale = 1f / (float) sqrt(.70);
+      float scale = TileMotion.captureScale(h.num(TileMotion.CAPTURE_KEY, TileMotion.DEFAULT_CAPTURE));
       return contains(q, cx + (x - cx) * scale, cy + (y - cy) * scale);
     }
 
