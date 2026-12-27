@@ -236,10 +236,13 @@ final class TileDrag {
 
   Scene.Cell find() {
     if (drawerId != null && h.folderTarget("", x, y) != null) return null;
-    Scene.Cell shortcut = s.quickAt(x, y);
-    if (shortcut != null) return shortcut == source ? null : shortcut;
-    Scene.Cell picked = s.pick(x, y);
-    return picked == source ? null : picked;
+    boolean dock = s.panel.containsDrag(x, y);
+    Scene.Cell candidate = dock ? s.quickAt(x, y) : s.pick(x, y);
+    if (candidate == null) return null;
+    if (candidate.captures(x, y)) return candidate == source ? null : candidate;
+    // Keep the last socket across gaps, but never across surfaces or hidden faces.
+    if (target == null || dock != target.key.startsWith("D")) return null;
+    return dock || s.cells.contains(target) ? target : null;
   }
 
   void frame(float ms) {
@@ -253,7 +256,8 @@ final class TileDrag {
       return;
     }
     target = find();
-    if (target != null && target.key.startsWith("D")) {
+    if (target == null) return;
+    if (target.key.startsWith("D")) {
       for (int i = 0; i < s.panel.count; i++) consider(s.quick[i]);
     } else {
       for (Scene.Cell cell : s.cells) consider(cell);

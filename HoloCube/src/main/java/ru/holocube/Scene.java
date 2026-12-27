@@ -146,7 +146,9 @@ class Scene extends View {
       boundary.include(cell.q);
       boundary.include(cell.socket);
     }
-    if (boundary.outer > 0 && (x <= 3 * d || x >= W - 3 * d || y <= 3 * d))
+    boundary.reactionDistance = h.num("reactionDp", 24) * d;
+    if (boundary.reactionDistance == 0 && boundary.outer > 0
+        && (x <= 3 * d || x >= W - 3 * d || y <= 3 * d))
       boundary.outer = Math.min(boundary.outer, boundary.reach - 1);
     boundary.repeatDistance = h.num("repeatDp", 12) * d;
     boundary.duration = 50000f / h.num("turnRate", 100);
@@ -409,6 +411,12 @@ class Scene extends View {
       key = k;
     }
 
+    // Scaling both axes by sqrt(.70) preserves 70% of the projected area.
+    boolean captures(float x, float y) {
+      float scale = 1f / (float) sqrt(.70);
+      return contains(q, cx + (x - cx) * scale, cy + (y - cy) * scale);
+    }
+
     boolean contains(float x, float y) {
       return contains(q, x, y);
     }
@@ -500,6 +508,10 @@ class Scene extends View {
         if (!tiles.raised.contains(shortcut) && !(shortcut == tiles.target && tiles.dropping))
           tile(c, shortcut, shortcut.q);
         else {
+          if (shortcut == tiles.target && h.on("socketLight")) {
+            line(alpha(color, 100), 5 * d);
+            c.drawCircle(shortcut.cx, shortcut.cy, panel.radius, p);
+          }
           line(alpha(color, 190), 1.4f * d);
           c.drawCircle(shortcut.cx, shortcut.cy, panel.radius, p);
         }

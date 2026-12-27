@@ -44,6 +44,7 @@ public class TransferRunner extends Instrumentation {
           s.onDraw(canvas);
           check(s.panel.count == 20 && s.B + s.R*.3f < s.panel.top,"panel");
           for(int k=0;k<20;k++) check(s.quickAt(s.quick[k].cx,s.quick[k].cy)==s.quick[k],"D"+k);
+          checkTargets();
           transfer(0,s.pool.get(40),"cube");
           transfer(1,s.quick[19],"panel");
           checkEmptyAndCancel();
@@ -56,7 +57,7 @@ public class TransferRunner extends Instrumentation {
         finally {h.pref=real;}
       });
       if(error!=null) throw error;
-      result.putString("stream","PASS cube, dock, both menus, four neighbours, hover, return, magnet, cancel, empty, 834 cube and 50 dock hits");
+      result.putString("stream","PASS sticky targets, exit, reaction, cube, dock, both menus, four neighbours, hover, return, magnet, cancel, empty, 834 cube and 50 dock hits");
       finish(Activity.RESULT_OK,result);
     } catch(Throwable e) {
       result.putString("stream",android.util.Log.getStackTraceString(e));
@@ -96,11 +97,58 @@ public class TransferRunner extends Instrumentation {
     }
   }
 
+  void point(Scene.Cell expected, float x, float y) {
+    TileDrag drag = s.tiles;
+    drag.x = x;
+    drag.y = y;
+    drag.target = drag.find();
+    check(drag.target == expected, "target at " + x + "," + y);
+  }
+
+  void checkTargets() {
+    TileDrag drag = s.tiles;
+    Scene.Cell a = s.quick[1], b = s.quick[2], above = s.quick[6];
+    for (int style = 0; style <= 1; style++) {
+      h.set("swap", style);
+      drag.source = s.pool.get(40);
+      drag.dragging = true;
+      point(a, a.cx, a.cy);
+      drag.prepare(a, 400, 70);
+      check(a.motion.lift == 1 && a.motion.travel == style, "dock swap");
+      point(a, (a.cx+b.cx)/2 + 1, a.cy);
+      point(a, b.cx - s.panel.radius * .9f, b.cy);
+      point(b, b.cx - s.panel.radius * .8f, b.cy);
+      point(a, a.cx, a.cy);
+      point(a, a.cx, (a.cy+above.cy)/2 - 1);
+      point(above, above.cx, above.cy);
+      point(above, above.cx, s.panel.top + 3);
+      point(null, above.cx, s.panel.top - 1);
+      drag.prepare(a, 500, 70);
+      check(a.motion.lift == 0 && a.motion.travel == 0, "return");
+      drag.cancel();
+    }
+    Scene.Cell center = s.pool.get(40), right = s.pool.get(41);
+    point(center, center.cx, center.cy);
+    point(center, (center.cx+right.cx)/2 + 1, center.cy);
+    point(right, right.cx, right.cy);
+    float edge = right.q[2];
+    point(null, edge + 2, right.cy);
+    s.enteredCube = true;
+    s.rotateAtEdge(edge + 23*s.d, s.Y);
+    check(s.boundary.active == 0, "early edge turn");
+    s.rotateAtEdge(edge + 25*s.d, s.Y);
+    check(s.boundary.active == 1, "missed edge turn");
+    s.boundary.reset();
+    s.turned = s.enteredCube = false;
+  }
+
   void allSlots(){
     int total=0;
     for(int rows=1;rows<=4;rows++){
       s.panel.layout(s.W,s.H,s.d,rows,24);
+      s.drawBar(canvas);
       for(int i=0;i<rows*5;i++){
+        point(s.quick[i], s.panel.x(i), s.panel.y(i));
         check(s.hit(s.panel.x(i),s.panel.y(i)).equals("D"+i),"dock hit");
         total++;
       }
@@ -120,12 +168,16 @@ public class TransferRunner extends Instrumentation {
           Scene.Cell tile=s.new Cell("C"+index);
           TileProjection.project(tile.q,axes,index,n,s.X,s.Y,s.S,.13f);
           TileProjection.project(tile.socket,axes,index,n,s.X,s.Y,s.S);
+          tile.cx = (tile.q[0]+tile.q[4])/2;
+          tile.cy = (tile.q[1]+tile.q[5])/2;
           s.cells.add(tile);
         }
         for(Scene.Cell tile:s.cells){
           float[] q=tile.q;
           String hit=s.hit((q[0]+q[4])*.5f,(q[1]+q[5])*.5f);
           check(hit.equals(tile.key),"hit "+tile.key);
+          point(tile, tile.cx, tile.cy);
+          point(tile, tile.cx + .95f*(q[0]-tile.cx), tile.cy);
           total++;
         }
       }
@@ -149,7 +201,11 @@ public class TransferRunner extends Instrumentation {
     check(s.tiles.target==cell && cell.motion.lift==1 && cell.motion.travel==0,name+" target");
     for(Scene.Cell other:s.tiles.near)
       check(other!=null && other!=cell && other.motion.lift>0,name+" neighbours");
+    // Release just inside the neighbouring slot, outside its capture zone.
+    if (layout == 0) x = (cell.cx+s.pool.get(41).cx)/2 + pos[0] + 1;
+    else x = (cell.cx+s.quick[18].cx)/2 + pos[0] - 1;
     event(1,x,y);
+    check(s.tiles.target == cell,"retained on release");
     check(s.tiles.dropping,name+" drop");
     for(int j=0;j<3;j++){
       bitmap.eraseColor(0xff16293a);

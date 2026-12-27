@@ -39,6 +39,21 @@ class DragEdgeTest {
     DragEdge quick = new DragEdge();
     Rotation quickPose = new Rotation();
     float[] face = {-100, -100, 100, -100, 100, 100, -100, 100};
+    for (int dp = 0; dp <= 80; dp++) {
+      for (float density : new float[] {1, 1.5f, 3}) {
+        for (int dir : new int[] {-2, -1, 1, 2}) {
+          DragEdge edge = new DragEdge();
+          edge.reactionDistance = dp * density;
+          for (float delta : new float[] {-.1f, 0, .1f}) {
+            float reach = 100 + edge.reactionDistance + delta;
+            float x = Math.abs(dir) == 1 ? dir * reach : 0;
+            edge.begin(0, 0, x, dir / 2 * reach);
+            edge.include(face);
+            check(edge.direction() == (delta > 0 ? dir : 0));
+          }
+        }
+      }
+    }
     quick.begin(0, 0, 101, 0);
     quick.include(face);
     check(quick.advance(quickPose, 0) && quick.active == 1);

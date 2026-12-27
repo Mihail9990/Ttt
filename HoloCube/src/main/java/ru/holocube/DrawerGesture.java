@@ -82,7 +82,8 @@ final class DrawerGesture {
           preview = null;
         } else {
           cancel();
-          if (inside) h.place(id, "", x, y);
+          if (inside && (h.folderTarget("", x, y) != null || !overSlots(s)))
+            h.place(id, "", x, y);
         }
       }
       return true;
@@ -121,6 +122,11 @@ final class DrawerGesture {
     return true;
   }
 
+  // A release in an uncaptured margin must not silently replace a different tile.
+  boolean overSlots(Scene s) {
+    return s.quickAt(x, y) != null || s.pick(x, y) != null;
+  }
+
   final class Preview extends View {
     final String id;
     final Bitmap tile;
@@ -148,8 +154,7 @@ final class DrawerGesture {
       Scene s = h.scene;
       float d = h.d;
       View folder = h.folderTarget("", x, y);
-      Scene.Cell cell = s.quickAt(x, y);
-      if (cell == null) cell = s.pick(x, y);
+      Scene.Cell cell = s.tiles.target;
       String label = "Рабочий стол";
       outline.reset();
       if (folder != null) {
@@ -165,6 +170,9 @@ final class DrawerGesture {
         label = cell.key.startsWith("D") ? "Панель" : "Куб";
         String old = h.names.get(h.slot(cell.key));
         if (old != null) label += " · заменить " + old;
+      } else if (overSlots(s)) {
+        label = "Наведите на центр плитки";
+        outline.addCircle(x, y, 9 * d, Path.Direction.CW);
       } else
         outline.addRoundRect(
             x - 26 * d, y - 26 * d, x + 26 * d, y + 26 * d, 10 * d, 10 * d, Path.Direction.CW);

@@ -95,6 +95,15 @@ final class DockLayout {
     return lastY - step * (index / COLUMNS);
   }
 
+  // Ordinary taps have forgiving margins. A drag ends at the visible glass outline.
+  boolean containsDrag(float x, float y) {
+    if (count == 0) return false;
+    float r = Math.min(16.5f * gap, Math.min(width, bottom - top) / 2);
+    float dx = Math.max(0, Math.abs(x - left - width / 2) - (width / 2 - r));
+    float dy = Math.max(0, Math.abs(y - (top + bottom) / 2) - ((bottom - top) / 2 - r));
+    return dx * dx + dy * dy <= r * r;
+  }
+
   int hit(float x, float y) {
     if (x < 0 || x >= width + 2 * left || y < top - gap || y > bottom + gap) return -1;
     int row = Math.max(0, Math.min(count / COLUMNS - 1, (int) ((bottom - y) / step)));

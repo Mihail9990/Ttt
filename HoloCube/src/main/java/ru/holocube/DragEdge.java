@@ -8,6 +8,7 @@ final class DragEdge {
   int active;
   float elapsed, lastAngle, nearest;
   boolean waiting;
+  float reactionDistance;
   float repeatDistance = 12, duration = 500;
   boolean enabled = true;
 
@@ -38,7 +39,7 @@ final class DragEdge {
   }
 
   int direction() {
-    if (outer <= 0 || reach <= outer + .001f) return 0;
+    if (outer <= 0 || reach <= outer + reactionDistance + .001f) return 0;
     return abs(ux) >= abs(uy) ? (ux > 0 ? 1 : -1) : (uy > 0 ? 2 : -2);
   }
 
