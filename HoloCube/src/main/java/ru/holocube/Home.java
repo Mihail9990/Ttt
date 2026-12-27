@@ -50,8 +50,19 @@ public class Home extends Activity implements SensorEventListener {
     return pref.getBoolean(k, true);
   }
 
+  private static final Spin.Mode[] ROTATION_MODES = Spin.Mode.values();
+
+  Spin.Mode rotationMode() {
+    return ROTATION_MODES[num("rotationMode", 0)];
+  }
+
   void set(String key, int n) {
     pref.edit().putInt(key, n).apply();
+    if (key.equals("rotationMode")) {
+      scene.finishTurn();
+      if (side.preview != null) side.preview.finishTurn();
+      if (rotationMode().locks()) scene.settle(android.os.SystemClock.uptimeMillis());
+    }
     if (key.equals("room")) updateWall();
     if (side != null
         && (key.equals("room") || key.equals("dim") || key.equals("zoom") || key.equals("pan")))
@@ -576,6 +587,20 @@ public class Home extends Activity implements SensorEventListener {
       toggle(l, "Лучи", "rays");
       toggle(l, "Частицы", "particles");
     } else {
+      String[] modes = new String[ROTATION_MODES.length];
+      for (Spin.Mode style : ROTATION_MODES) modes[style.ordinal()] = style.title;
+      choose(l, "Режим вращения", "rotationMode", modes);
+      Spin.Mode style = rotationMode();
+      l.addView(label(style.hint, 13));
+      if (style == Spin.Mode.MECHANICAL) toggle(l, "Звук фиксации", "gearSound");
+      if (!style.locks()) toggle(l, "Автовыравнивание граней", "snapFaces");
+      slider(l, "Скорость доводки", "snapSpeed", 50, 0, 100);
+      slider(l, "Плавность", "snapSmooth", 60, 0, 100);
+      slider(l, "Чувствительность", "speed", 65, 20, 125);
+      if (style != Spin.Mode.STEP) {
+        slider(l, "Сила инерции", "power", on("inertia") ? 80 : 0, 0, 150);
+        slider(l, "Замедление", "brake", 35, 0, 100);
+      }
       toggle(l, "Поворот при переносе", "edgeTurns");
       slider(l, "Скорость поворота, %", "turnRate", 100, 50, 200);
       slider(l, "Повторное движение, dp", "repeatDp", 12, 4, 40);
@@ -583,12 +608,6 @@ public class Home extends Activity implements SensorEventListener {
           label(
               "Один выход за край открывает одну грань. Для следующей потяните дальше от куба.",
               13));
-      toggle(l, "Автовыравнивание граней", "snapFaces");
-      slider(l, "Скорость доводки", "snapSpeed", 50, 0, 100);
-      slider(l, "Плавность", "snapSmooth", 60, 0, 100);
-      slider(l, "Чувствительность", "speed", 65, 20, 125);
-      slider(l, "Сила инерции", "power", on("inertia") ? 80 : 0, 0, 150);
-      slider(l, "Замедление", "brake", 35, 0, 100);
       toggle(l, "Автовращение", "autoSpin");
       slider(l, "Скорость автовращения", "autoSpeed", 20, 5, 100);
       action(
@@ -596,6 +615,7 @@ public class Home extends Activity implements SensorEventListener {
           "Выровнять куб",
           () -> {
             scene.resetPose(false);
+            side.preview.finishTurn();
             side.preview.pose.copy(scene.rot);
             side.refresh();
           });
@@ -604,6 +624,7 @@ public class Home extends Activity implements SensorEventListener {
           "Исходное положение",
           () -> {
             scene.resetPose(true);
+            side.preview.finishTurn();
             side.preview.pose.copy(scene.rot);
             side.refresh();
           });

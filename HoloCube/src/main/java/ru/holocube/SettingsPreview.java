@@ -10,7 +10,7 @@ import android.view.MotionEvent;
 final class SettingsPreview extends Scene {
   final SettingsPage side;
   final Rotation pose = new Rotation();
-  boolean rotating;
+  boolean rotating, dragged;
   float px, py;
 
   SettingsPreview(SettingsPage page) {
@@ -32,7 +32,8 @@ final class SettingsPreview extends Scene {
     float dt = min(.05f, (now - last) * .001f);
     last = now;
     t += dt;
-    if (!rotating && h.pref.getBoolean("autoSpin", false))
+    if (!rotating && (alignment != null || spin.active())) advanceSpin(pose, now);
+    else if (!rotating && h.pref.getBoolean("autoSpin", false))
       pose.turn(0, h.num("autoSpeed", 20) * .01 * dt, 0);
     Scene main = h.scene;
     float v = side.progress;
@@ -73,23 +74,28 @@ final class SettingsPreview extends Scene {
     }
     if (h.on("showBase")) base(c);
     cube(c, dt * 1000);
-    if (h.active && isShown()) postInvalidateDelayed(rotating ? 16 : 40);
+    if (h.active && isShown()) postInvalidateDelayed(rotating || alignment != null || spin.active() ? 16 : 40);
   }
 
   public boolean onTouchEvent(MotionEvent e) {
     float x = e.getX(), y = e.getY();
-    switch (e.getActionMasked()) {
-      case MotionEvent.ACTION_DOWN:
-        rotating = true;
-        break;
-      case MotionEvent.ACTION_MOVE:
-        if (rotating) pose.turn((py - y) / S, (x - px) / S, 0);
-        break;
-      default:
+    int action = e.getActionMasked();
+    if (action == MotionEvent.ACTION_DOWN) {
+      px = x;
+      py = y;
+      rotating = true;
+      dragged = false;
+      beginSpin(pose, x, y, e.getEventTime());
+    } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+      rotating = false;
+    } else if (rotating && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
+      if (hypot(x - px, y - py) >= 7 * d) dragged = true;
+      if (dragged) spin.drag(pose, x - px, y - py, e.getEventTime());
+      if (action == MotionEvent.ACTION_UP) {
         rotating = false;
+        if (dragged) releaseSpin(pose, e.getEventTime());
+      }
     }
-    px = x;
-    py = y;
     invalidate();
     return true;
   }

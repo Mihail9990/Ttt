@@ -67,14 +67,27 @@ final class FaceAlignment {
   private final long since;
   private final double duration, easing, angle;
 
+  private final boolean magnetic;
+
   FaceAlignment(Rotation pose, long now, int speed, int smooth) {
+    this(pose, now, speed, smooth, null, false);
+  }
+
+  FaceAlignment(Rotation pose, long now, int speed, int smooth, Rotation target, boolean magnetic) {
+    this.magnetic = magnetic;
     start.copy(pose);
     double len = sqrt(dot(start, start));
     start.w /= len;
     start.x /= len;
     start.y /= len;
     start.z /= len;
-    end = nearest(start);
+    end = target == null ? nearest(start) : target;
+    if (dot(start, end) < 0) {
+      end.w = -end.w;
+      end.x = -end.x;
+      end.y = -end.y;
+      end.z = -end.z;
+    }
     angle = acos(min(1, dot(start, end)));
     since = now;
     duration = 300 * pow(2, (50 - speed) / 40.0);
@@ -88,6 +101,7 @@ final class FaceAlignment {
       return true;
     }
     double u = 1 - pow(1 - t, easing);
+    if (magnetic) u = 1 - pow(1 - t, easing + 1) * cos(PI * t);
     double a = sin((1 - u) * angle) / sin(angle), b = sin(u * angle) / sin(angle);
     pose.w = start.w * a + end.w * b;
     pose.x = start.x * a + end.x * b;

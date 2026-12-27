@@ -59,15 +59,50 @@ class Scene extends View {
   FaceAlignment alignment;
 
   boolean snapEnabled() {
-    return h.pref.getBoolean("snapFaces", false);
+    return h.rotationMode().locks() || h.pref.getBoolean("snapFaces", false);
+  }
+
+  void beginSpin(Rotation pose, float x, float y, long now) {
+    alignment = null;
+    spin.mode = h.rotationMode();
+    spin.begin(pose, x - X, y - Y, S, h.num("speed", 65) * .015, now);
+  }
+
+  void releaseSpin(Rotation pose, long now) {
+    spin.release(now, h.num("power", h.on("inertia") ? 80 : 0), h.num("brake", 35), snapEnabled());
+    if (!spin.active())
+      settle(pose, now, spin.mode == Spin.Mode.STEP ? spin.stepTarget() : null);
   }
 
   void settle(long now) {
+    settle(rot, now, null);
+  }
+
+  void settle(Rotation pose, long now, Rotation target) {
     spin.stop();
     if (snapEnabled()) {
-      alignment = new FaceAlignment(rot, now, h.num("snapSpeed", 50), h.num("snapSmooth", 60));
+      alignment = new FaceAlignment(pose, now, h.num("snapSpeed", 50), h.num("snapSmooth", 60),
+          target, h.rotationMode().magnetic());
       postInvalidateOnAnimation();
-    } else save();
+    } else if (!preview) save();
+  }
+
+  void advanceSpin(Rotation pose, long now) {
+    if (alignment != null) {
+      if (alignment.advance(pose, now)) {
+        alignment = null;
+        if (!preview) save();
+        Spin.Mode style = h.rotationMode();
+        if (style.magnetic() || style == Spin.Mode.MECHANICAL)
+          performHapticFeedback(style.magnetic() ? HapticFeedbackConstants.CLOCK_TICK
+              : HapticFeedbackConstants.KEYBOARD_TAP);
+        if (style == Spin.Mode.MECHANICAL && h.on("gearSound"))
+          playSoundEffect(SoundEffectConstants.CLICK);
+      }
+    } else if (spin.active()) {
+      spin.advance(pose, now);
+      if (!spin.active() || (snapEnabled() && spin.slowing())) settle(pose, now, null);
+    }
   }
 
   void finishTurn() {
@@ -676,14 +711,8 @@ class Scene extends View {
         && tiles.idle()
         && !externalDrag) {
       t += dt;
-      if (alignment != null) {
-        if (alignment.advance(rot, now)) {
-          alignment = null;
-          save();
-        }
-      } else if (spin.active()) {
-        spin.advance(rot, now);
-        if (!spin.active() || (snapEnabled() && spin.slowing())) settle(now);
+      if (alignment != null || spin.active()) {
+        advanceSpin(rot, now);
       } else if (h.pref.getBoolean("autoSpin", false)) {
         autoTurning = true;
         rot.turn(0, h.num("autoSpeed", 20) * .01f * dt, 0);
@@ -769,7 +798,7 @@ class Scene extends View {
       if (cubeTouch && h.pref.getBoolean("autoSpin", false))
         h.pref.edit().putBoolean("autoSpin", false).apply();
       finishTurn();
-      if (cubeTouch) spin.begin(rot, x - X, y - Y, S, h.num("speed", 65) * .015, e.getEventTime());
+      if (cubeTouch) beginSpin(rot, x, y, e.getEventTime());
       if (stop) save();
       moved = multi = false;
       x0 = x;
@@ -826,15 +855,10 @@ class Scene extends View {
           && (moved || hypot(x - x0, y - y0) >= 7 * d)) {
         moved = true;
         spin.drag(rot, x - x0, y - y0, e.getEventTime());
-        spin.release(
-            e.getEventTime(),
-            h.num("power", h.on("inertia") ? 80 : 0),
-            h.num("brake", 35),
-            snapEnabled());
-      }
-      if (a == MotionEvent.ACTION_UP && key.startsWith("C") && (moved || stop) && !spin.active())
+        releaseSpin(rot, e.getEventTime());
+      } else if (a == MotionEvent.ACTION_UP && key.startsWith("C") && (moved || stop)) {
         settle(SystemClock.uptimeMillis());
-      else save();
+      } else save();
       invalidate();
       if (a == 1 && !multi) {
         if (!moved && h.moving != null) {

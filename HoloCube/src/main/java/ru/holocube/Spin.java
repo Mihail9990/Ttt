@@ -4,6 +4,32 @@ import static java.lang.Math.*;
 
 /** Screen gestures become angular displacement about the fixed cube centre. */
 final class Spin {
+  enum Mode {
+    FREE("Свободный", "Свободный поворот во всех направлениях."),
+    MAGNET("Магнитный", "Грани притягиваются к ровному положению с лёгкой отдачей."),
+    STEP("Пошаговый", "Один свайп по основной оси открывает соседнюю грань."),
+    ARC("Arcball", "Ведите палец по дуге, чтобы менять ось вращения на ходу."),
+    MECHANICAL("Механический", "Одна ось за жест, сопротивление и щелчок при фиксации."),
+    COMBINED("Arcball + магнит", "Свободное движение по дуге с инерцией и мягкой фиксацией грани.");
+
+    final String title, hint;
+    Mode(String title, String hint) {
+      this.title = title;
+      this.hint = hint;
+    }
+
+    boolean magnetic() {
+      return this == MAGNET || this == COMBINED;
+    }
+
+    boolean locks() {
+      return magnetic() || this == STEP || this == MECHANICAL;
+    }
+  }
+
+  Mode mode = Mode.FREE;
+  private boolean horizontal;
+  private double previousX, previousY;
   final Rotation origin = new Rotation();
   private double x, y, z, radius, gain, startX, startY, roll;
   private boolean rim, decided;
@@ -25,6 +51,7 @@ final class Spin {
       Rotation pose, double offsetX, double offsetY, double size, double sensitivity, long now) {
     stop();
     origin.copy(pose);
+    previousX = previousY = 0;
     startX = offsetX;
     startY = offsetY;
     radius = max(1, size);
@@ -41,7 +68,59 @@ final class Spin {
     return minor * t * t * (3 - 2 * t);
   }
 
+  // A sphere near the centre, smoothly continued by a hyperbola outside it.
+  private static double depth(double x, double y) {
+    double r2 = x * x + y * y;
+    return r2 <= .5 ? sqrt(1 - r2) : .5 / sqrt(r2);
+  }
+
+  private void arc(Rotation pose, double dx, double dy) {
+    double scale = radius * 1.35;
+    double a = (startX + previousX) / scale, b = (startY + previousY) / scale;
+    double u = (startX + dx) / scale, v = (startY + dy) / scale;
+    double c = depth(a, b), w = depth(u, v);
+    double i = b * w - c * v, j = c * u - a * w, k = a * v - b * u;
+    double len = sqrt(i * i + j * j + k * k);
+    if (len > 1e-10) {
+      double f = gain * atan2(len, a * u + b * v + c * w) / len;
+      pose.turn(i * f, j * f, k * f);
+      // Only the velocity estimator needs cumulative screen-axis displacement.
+      x += i * f;
+      y += j * f;
+      z += k * f;
+    }
+    previousX = dx;
+    previousY = dy;
+  }
+
+  Rotation stepTarget() {
+    Rotation target = FaceAlignment.nearest(origin);
+    target.turn(signum(x) * PI / 2, signum(y) * PI / 2, 0);
+    return target;
+  }
+
   void drag(Rotation pose, double dx, double dy, long now) {
+    if (mode == Mode.ARC || mode == Mode.COMBINED) {
+      arc(pose, dx, dy);
+      remember(now);
+      return;
+    }
+    if (mode == Mode.STEP || mode == Mode.MECHANICAL) {
+      if (!decided) horizontal = abs(dx) >= abs(dy);
+      decided = true;
+      double a = (horizontal ? dx : -dy) * gain / radius;
+      if (mode == Mode.STEP) a = max(-PI / 2, min(PI / 2, a));
+      else {
+        a *= .82;
+        a -= .18 * sin(4 * a);
+      }
+      x = horizontal ? 0 : a;
+      y = horizontal ? a : 0;
+      pose.copy(origin);
+      pose.turn(x, y, 0);
+      remember(now);
+      return;
+    }
     if (!decided) {
       double r = hypot(startX, startY);
       rim = r > radius * 1.02 && abs(startX * dy - startY * dx) > .88 * r * hypot(dx, dy);
@@ -60,6 +139,21 @@ final class Spin {
     }
     pose.copy(origin);
     pose.turn(x, y, z);
+    if (mode == Mode.MAGNET) {
+      // Pull only near a face so crossing the midpoint never jumps to another face.
+      Rotation q = FaceAlignment.nearest(pose);
+      double t = max(0, (FaceAlignment.dot(pose, q) - .95) / .05);
+      double pull = .45 * t * t;
+      pose.w += pull * (q.w - pose.w);
+      pose.x += pull * (q.x - pose.x);
+      pose.y += pull * (q.y - pose.y);
+      pose.z += pull * (q.z - pose.z);
+      double norm = sqrt(FaceAlignment.dot(pose, pose));
+      pose.w /= norm;
+      pose.x /= norm;
+      pose.y /= norm;
+      pose.z /= norm;
+    }
     remember(now);
   }
 
@@ -81,12 +175,17 @@ final class Spin {
 
   void release(long now, int power, int brake, boolean snap) {
     stop();
+    if (mode == Mode.STEP) return;
+    if (mode == Mode.MECHANICAL) power /= 2;
     if (count < 2 || power <= 0) return;
     int i = (count - 1) % samples.length;
     if (now - stamps[i] > 100) return;
     for (int k = 2; k <= min(count, samples.length); k++) {
       int j = (count - k) % samples.length;
       if (now - stamps[j] > 120) break;
+      // A curving arc can reverse within 120 ms. Prefer its most recent tangent.
+      if ((mode == Mode.ARC || mode == Mode.COMBINED)
+          && now - stamps[i] >= 40 && now - stamps[j] > 65) break;
       i = j;
     }
     double rate = 1000.0 / max(16, now - stamps[i]);
