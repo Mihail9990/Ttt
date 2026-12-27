@@ -11,7 +11,7 @@ sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 tools="$ANDROID_HOME/build-tools/35.0.0"
 export PATH="$tools:$PATH"
 javac -source 8 -target 8 -bootclasspath "$sdk:$tools/core-lambda-stubs.jar" \
-  -cp "$APP_JAR" -d "$out" TransferRunner.java
+  -cp "$APP_JAR" -d "$out" TransferRunner.java WaterRunner.java
 aapt2 link -I "$sdk" --manifest AndroidManifest.xml --min-sdk-version 26 \
   --target-sdk-version 35 -o "$out/base.apk"
 cd "$out"
@@ -25,3 +25,16 @@ adb shell am instrument -w ru.holocube.tests/ru.holocube.TransferRunner
 ```
 
 Успешный запуск выводит PASS. Для просмотра трёх фаз замены на кубе и панели скопируйте кадры командой `adb pull /sdcard/Android/data/ru.holocube/files`. Эти кадры показывают только слой с плитками на однотонном фоне. Скорость анимации на физическом устройстве тест не измеряет.
+
+## Водяное меню
+
+После установки того же тестового APK запустите проверку командой
+
+```bash
+adb shell am instrument -w ru.holocube.tests/ru.holocube.WaterRunner
+adb pull /sdcard/Android/data/ru.holocube/files/water
+```
+
+Проверка использует отдельные настройки qa_water. Она проверяет подключение обработчиков, однократность вызова семи команд с тестовыми счётчиками и отдельно запускает перенос по касанию, добавление ярлыка, вызов замены и снятие ярлыка. Системные окна отправки, информации и удаления вручную не подтверждаются. Тест не удаляет приложения. Успешный результат содержит PASS.
+
+Для сохранения кадров каждые 50 мс добавьте `-e movie 1` после `-w`. Последовательность frame000…frame043 показывает открытие и выбор команды. Файлы cancel031…cancel043 показывают закрытие без выбора с того же момента. Для сравнения используется программный Canvas с фиксированным временем внутри Android и настоящее окно с проверкой аппаратного ускорения. Частота кадров этой последовательности не измеряет производительность устройства.

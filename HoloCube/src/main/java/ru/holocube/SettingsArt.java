@@ -169,6 +169,16 @@ final class SettingsArt extends View {
         box(c, 4, 37, 56, 13, 6);
         for (int i = 0; i < 3; i++) box(c, 9 + i * 18, 15, 11, 15, 4);
         break;
+      case 9:
+        path.reset();
+        path.moveTo(30, 6);
+        path.cubicTo(26, 19, 11, 27, 11, 39);
+        path.cubicTo(11, 64, 49, 64, 49, 39);
+        path.cubicTo(49, 27, 34, 18, 30, 6);
+        c.drawPath(path, p);
+        c.drawArc(19, 28, 42, 50, 95, 80, false, p);
+        c.drawCircle(51, 15, 6, p);
+        break;
       default:
         c.drawCircle(32, 32, 17, p);
         c.drawCircle(32, 32, 7, p);

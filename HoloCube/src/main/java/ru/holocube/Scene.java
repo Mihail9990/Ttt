@@ -205,6 +205,7 @@ class Scene extends View {
 
   void text(Canvas c, String s, float x, float y, float size) {
     fill(Color.WHITE);
+    if (h.water != null) p.setAlpha((int) (255 * (1 - h.water.m.stage)));
     p.setTextAlign(Paint.Align.CENTER);
     p.setTextSize(size);
     p.setShadowLayer(4 * d, 0, d, 0xaa000000);
@@ -555,7 +556,7 @@ class Scene extends View {
     }
     tiles.top(c, pitch);
     if (tiles.dragging
-        || !tiles.raised.isEmpty() && (tiles.idle() || tiles.source.motion.lift < .5f))
+        || !tiles.raised.isEmpty() && tiles.idle())
       postInvalidateOnAnimation();
   }
 
@@ -723,6 +724,7 @@ class Scene extends View {
       postInvalidateOnAnimation();
     } else if (mode == null
         && h.panel == null
+        && h.water == null
         && h.moving == null
         && tiles.idle()
         && !externalDrag) {
@@ -752,7 +754,9 @@ class Scene extends View {
     B = limit(fy * H, lift + S * 1.84f + 3 * d, panel.maxBase(R));
     Y = B - lift + (h.on("float") ? d * 3 * (float) sin(t * 1.75) : 0);
     color = h.tint();
-    if (h.side.page == null && h.on("clock") && Y - S * 1.74f > 105 * d) {
+    WaterMenu water = h.water;
+    if (water != null) water.advance(now);
+    if ((water == null || water.m.stage < 1) && h.side.page == null && h.on("clock") && Y - S * 1.74f > 105 * d) {
       if (minute != System.currentTimeMillis() / 60000) {
         minute = System.currentTimeMillis() / 60000;
         time = android.text.format.DateFormat.getTimeFormat(h).format(new Date());
@@ -762,6 +766,7 @@ class Scene extends View {
       text(c, date, W / 2, 90 * d, 15 * d);
     }
     if (h.side.page == null) {
+      if (water != null) water.stage(this);
       if (h.on("showBase")) base(c);
       cube(c, dt * 1000);
     } else if (!h.side.overlay) drawBar(c);
@@ -772,7 +777,10 @@ class Scene extends View {
               || h.pref.getBoolean("autoSpin", false)
               || spin.active()
               || !h.on("static");
-      if ((spin.active() || alignment != null) && h.panel == null) postInvalidateOnAnimation();
+      if (water != null) {
+        if (water.animatingStage()) postInvalidateOnAnimation();
+      }
+      else if ((spin.active() || alignment != null) && h.panel == null) postInvalidateOnAnimation();
       else postInvalidateDelayed(h.panel != null ? 250 : mode != null ? 16 : anim ? 33 : 1000);
     }
   }
@@ -786,7 +794,7 @@ class Scene extends View {
       () -> {
         if (mode == null || moved || h.moving != null) return;
         String key = mode;
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (h.on("waterHaptic") || key.equals("base")) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if (key.equals("base")) {
           standReady = true;
           return;
@@ -807,8 +815,7 @@ class Scene extends View {
     int a = e.getActionMasked();
     float x = e.getX(), y = e.getY();
     if (!tiles.idle()) {
-      if (a == MotionEvent.ACTION_DOWN && tiles.menu != null) h.close();
-      else tiles.touch(a, x, y);
+      tiles.touch(a, x, y);
       return true;
     }
     if (a == 0) {

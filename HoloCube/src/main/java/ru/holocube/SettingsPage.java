@@ -39,7 +39,8 @@ final class SettingsPage {
     "Жесты",
     "Интерьер",
     "Панель",
-    "Системные настройки"
+    "Системные настройки",
+    "Водяное меню"
   };
   final String[] styles = {"Glass", "Graphite", "Aurora"};
 
@@ -183,6 +184,7 @@ final class SettingsPage {
         }
         add(group, -2);
       }
+      add(button(9, false, 32), h.dp(53));
       add(button(8, false, 31), h.dp(51));
     } else {
       if (theme == 0) for (int i = 0; i < 8; i += 2) row(i, 2, 61, false, 37);
@@ -191,6 +193,7 @@ final class SettingsPage {
         row(2, 3, 80, true, 40);
         row(5, 3, 80, true, 40);
       }
+      add(button(9, false, 32), h.dp(53));
       add(button(8, false, 32), h.dp(53));
     }
     body.animate().cancel();
@@ -219,8 +222,8 @@ final class SettingsPage {
   View button(int id, boolean vertical, int size) {
     LinearLayout item = h.box(!vertical);
     item.setGravity(Gravity.CENTER);
-    boolean wide = theme == 1 || id == 8;
-    if (theme != 1 || id == 8) item.setBackground(SettingsArt.card(h, theme));
+    boolean wide = theme == 1 || id >= 8;
+    if (theme != 1 || id >= 8) item.setBackground(SettingsArt.card(h, theme));
     int pad = h.dp(wide ? 14 : vertical ? 3 : 7);
     item.setPadding(pad, 0, pad, 0);
     if (width < h.dp(350) && !wide && !vertical) size = 29;

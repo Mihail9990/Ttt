@@ -110,6 +110,15 @@ public class Home extends Activity implements SensorEventListener {
         [num("theme", 0)];
   }
 
+  WaterAssets waterAssets;
+  WaterMenu water;
+
+  protected void onDestroy() {
+    if (water != null) water.dismiss();
+    waterAssets.release();
+    super.onDestroy();
+  }
+
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     pref = getSharedPreferences("home", 0);
@@ -130,6 +139,7 @@ public class Home extends Activity implements SensorEventListener {
           .putBoolean("autoSpin", !on("manual") && !pref.getBoolean("aligned", false))
           .remove("aligned")
           .apply();
+    waterAssets = new WaterAssets(this);
     scene = new Scene(this);
     side = new SettingsPage(this);
     root.addView(scene);
@@ -222,7 +232,7 @@ public class Home extends Activity implements SensorEventListener {
     active = false;
     scene.tiles.complete();
     scene.cancelGesture();
-    if (side.page != null) close();
+    if (water != null || side.page != null) close();
     sensor.unregisterListener(this);
     scene.finishTurn();
     scene.save();
@@ -238,6 +248,10 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   public void onBackPressed() {
+    if (water != null && !water.departing) {
+      water.back();
+      return;
+    }
     if (drawerGesture.cancel()) return;
     if (paged() && ((PagedDrawer) panel.getTag()).back()) return;
     if (side.page != null) {
@@ -469,6 +483,7 @@ public class Home extends Activity implements SensorEventListener {
   final DrawerGesture drawerGesture = new DrawerGesture(this);
 
   public boolean dispatchTouchEvent(MotionEvent e) {
+    if (water != null) return super.dispatchTouchEvent(e);
     if (drawerGesture.touch(e)) return true;
     return (side != null && side.touch(e)) || super.dispatchTouchEvent(e);
   }
@@ -485,8 +500,8 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   void close() {
+    if (water != null) water.dismiss();
     side.reset();
-    scene.tiles.dismissMenu();
     if (panel != null) {
       getSystemService(InputMethodManager.class).hideSoftInputFromWindow(panel.getWindowToken(), 0);
       root.removeView(panel);
@@ -694,6 +709,20 @@ public class Home extends Activity implements SensorEventListener {
         slider(l, "Размер значков панели", "dock", 24, 15, 29);
         toggle(l, "Часы и дата", "clock");
         action(l, "Добавить виджет", this::widget);
+        break;
+      case 9:
+        action(l, "Посмотреть анимацию", () -> WaterMenu.preview(this));
+        slider(l, "Размер меню, %", "waterSize", 95, 75, 100);
+        slider(l, "Скорость открытия, %", "waterOpen", 100, 50, 200);
+        slider(l, "Скорость закрытия, %", "waterClose", 100, 50, 200);
+        slider(l, "Прозрачность воды, %", "waterClear", 65, 0, 100);
+        slider(l, "Преломление, %", "waterBend", 80, 0, 100);
+        slider(l, "Блики и отражения, %", "waterLight", 95, 0, 100);
+        slider(l, "Движение и волны, %", "waterMotion", 80, 0, 100);
+        slider(l, "Количество капель, %", "waterDrops", 75, 0, 100);
+        toggle(l, "Звуки воды", "waterSound");
+        toggle(l, "Вибрация при выборе", "waterHaptic");
+        choose(l, "Качество воды", "waterQuality", "Авто", "Среднее", "Высокое", "Максимальное");
         break;
       case 8:
         action(l, "Выбрать домашний экран", () -> go(Settings.ACTION_HOME_SETTINGS));
@@ -1016,7 +1045,7 @@ public class Home extends Activity implements SensorEventListener {
   void desktop() {
     if (scene.getWidth() == 0) return;
     for (int i = root.getChildCount() - 1; i > 0; i--)
-      if (root.getChildAt(i) != panel) root.removeViewAt(i);
+      if (root.getChildAt(i) != panel && root.getChildAt(i) != water) root.removeViewAt(i);
     for (String k : pref.getAll().keySet()) {
       if (!k.startsWith("A") && !k.startsWith("W")) continue;
       String id = slot(k);
@@ -1048,7 +1077,11 @@ public class Home extends Activity implements SensorEventListener {
                 }
               } else launchSlot(k);
             });
-        timedPress(view, () -> edit(k));
+        View shortcut = view;
+        timedPress(view, () -> {
+          if (names.containsKey(id)) WaterMenu.show(this, k, shortcut);
+          else edit(k);
+        });
       } else {
         int n = Integer.parseInt(id);
         AppWidgetProviderInfo info = manager.getAppWidgetInfo(n);

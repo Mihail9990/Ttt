@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.holocube.tests">
   <application android:hasCode="true" />
   <instrumentation android:name="ru.holocube.TransferRunner" android:targetPackage="ru.holocube" />
+  <instrumentation android:name="ru.holocube.WaterRunner" android:targetPackage="ru.holocube" />
 </manifest>

@@ -2,14 +2,9 @@ package ru.holocube;
 
 import static java.lang.Math.*;
 
-import android.appwidget.AppWidgetProviderInfo;
 import android.content.*;
-import android.content.pm.*;
 import android.graphics.*;
-import android.net.Uri;
-import android.os.*;
 import android.view.*;
-import android.widget.*;
 import java.util.*;
 
 final class TileDrag {
@@ -50,7 +45,7 @@ final class TileDrag {
   }
   float x, y, lean, elapsed, duration, extract;
 
-  LinearLayout menu;
+  WaterMenu menu;
   final Scene.Cell[] near = new Scene.Cell[4];
   final ArrayList<Scene.Cell> raised = new ArrayList<>();
 
@@ -70,14 +65,7 @@ final class TileDrag {
     y = s.y0;
     extract = lean = 0;
     s.finishTurn();
-    showMenu(key);
-    s.invalidate();
-  }
-
-  void dismissMenu() {
-    if (menu == null) return;
-    menu = null;
-    if (!dragging) source = null;
+    WaterMenu.show(h, key, null);
     s.invalidate();
   }
 
@@ -92,124 +80,6 @@ final class TileDrag {
     s.invalidate();
   }
 
-  void hideMenu() {
-    LinearLayout old = menu;
-    menu = null;
-    h.panel = null;
-    old.setEnabled(false);
-    old.animate()
-        .alpha(0)
-        .scaleX(.88f)
-        .scaleY(.88f)
-        .setDuration(115)
-        .withEndAction(() -> h.root.removeView(old));
-  }
-
-  void option(LinearLayout list, String title, Runnable run) {
-    TextView b = h.label(title, 15);
-    b.setMinHeight(h.dp(44));
-    b.setGravity(Gravity.CENTER_VERTICAL);
-    b.setBackground(h.glass(0x163f8fae, 0x214d9abc));
-    b.setOnClickListener(
-        v -> {
-          h.close();
-          try {
-            run.run();
-          } catch (RuntimeException ex) {
-            h.toast("Действие недоступно");
-          }
-        });
-    list.addView(b, -1, -2);
-  }
-
-  void showMenu(String key) {
-    String id = h.slot(key), pkg = id.split("/")[0];
-    LinearLayout l = h.box(false);
-    menu = h.panel = h.box(false);
-    menu.setBackground(h.glass(0xf0111b31, 0x888accec));
-    menu.setElevation(h.dp(12));
-    menu.setPadding(h.dp(7), h.dp(5), h.dp(7), h.dp(7));
-    ScrollView scroll = new ScrollView(h);
-    scroll.addView(l);
-    menu.addView(scroll, -1, -2);
-    TextView name = h.label(h.names.get(id), 17);
-    name.setTextColor(0xff99e2ff);
-    name.setSingleLine();
-    l.addView(name);
-    try {
-      LauncherApps apps = h.getSystemService(LauncherApps.class);
-      if (apps.hasShortcutHostPermission()) {
-        List<ShortcutInfo> shortcuts =
-            apps.getShortcuts(
-                new LauncherApps.ShortcutQuery()
-                    .setPackage(pkg)
-                    .setQueryFlags(
-                        LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
-                            | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST),
-                android.os.Process.myUserHandle());
-        int count = 0;
-        if (shortcuts != null)
-          for (ShortcutInfo item : shortcuts) {
-            if (!item.isEnabled()) continue;
-            option(l, "↗   " + item.getShortLabel(), () -> apps.startShortcut(item, null, null));
-            if (++count == 3) break;
-          }
-      }
-    } catch (SecurityException ignored) {
-    }
-    option(l, "ⓘ   О приложении", () -> h.goApp(id));
-    for (AppWidgetProviderInfo info : h.manager.getInstalledProviders()) {
-      if (info.provider.getPackageName().equals(pkg)) {
-        option(l, "▦   Виджеты", () -> h.widget(pkg));
-        break;
-      }
-    }
-    option(
-        l,
-        "↗   Поделиться",
-        () ->
-            h.startActivity(
-                Intent.createChooser(
-                    new Intent(Intent.ACTION_SEND)
-                        .setType("text/plain")
-                        .putExtra(
-                            Intent.EXTRA_TEXT,
-                            h.names.get(id)
-                                + "\nhttps://play.google.com/store/apps/details?id="
-                                + pkg),
-                    "Поделиться")));
-    option(
-        l,
-        "↔   Переместить по касанию",
-        () -> {
-          h.moving = key;
-          h.toast("Коснитесь места на экране, кубе или панели. Назад — отмена.");
-        });
-    option(l, "⇄   Заменить", () -> h.drawer(key));
-    option(l, "＋   На рабочий стол", () -> h.add(id, h.dp(48), h.dp(145)));
-    option(
-        l, key.startsWith("D") ? "−   Убрать с панели" : "−   Убрать с куба", () -> h.put(key, ""));
-    option(
-        l,
-        "×   Удалить приложение",
-        () -> h.startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg))));
-    int w = min(h.dp(226), (int) s.W - h.dp(16));
-    int maxHeight = (int) max(y, s.H - y) - h.dp(38);
-    menu.measure(
-        View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
-    int height = menu.getMeasuredHeight();
-    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, height);
-    lp.leftMargin = (int) Scene.limit(x - w * .5f, h.dp(8), s.W - w - h.dp(8));
-    lp.topMargin = (int) (y > s.H / 2 ? y - height - h.dp(30) : y + h.dp(30));
-    h.root.addView(menu, lp);
-    menu.setPivotY(y > s.H / 2 ? height : 0);
-    menu.setScaleX(.86f);
-    menu.setScaleY(.75f);
-    menu.setAlpha(0);
-    menu.animate().scaleX(1).scaleY(1).alpha(1).setDuration(180);
-  }
-
   void touch(int a, float px, float py) {
     if (dropping) return;
     if (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN) {
@@ -218,7 +88,7 @@ final class TileDrag {
     }
     if (!dragging && a == MotionEvent.ACTION_MOVE && hypot(px - s.x0, py - s.y0) > 6 * s.d) {
       dragging = true;
-      hideMenu();
+      if (menu != null) menu.startDrag();
     }
     if (!dragging) return;
     lean = Scene.limit(lean + (px - x) * .25f, -8, 8);
@@ -304,7 +174,7 @@ final class TileDrag {
   void prepare(Scene.Cell cell, float ms, float pitch) {
     float goal = 0;
     boolean fly = false;
-    if (cell == source) goal = dragging ? 1 : .5f;
+    if (cell == source) goal = dragging ? 1 : 0;
     else if (cell == target && !h.slot(cell.key).isEmpty()) {
       goal = 1;
       fly = TileMotion.preSwap(drawerId != null, dropping, h.num("swap", 0));
@@ -376,7 +246,8 @@ final class TileDrag {
     c.save();
     c.translate(dx, dy);
     c.scale(scale, scale, cell.cx, cell.cy);
-    s.tile(c, cell, quad);
+    if (cell == source && menu != null) menu.liquidTile(c, cell);
+    else s.tile(c, cell, quad);
     c.restore();
   }
 
