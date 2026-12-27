@@ -72,7 +72,6 @@ final class SettingsPreview extends Scene {
       c.drawOval(W * .13f, H * .21f, W * .87f, H * .68f, p);
       c.restore();
     }
-    if (h.on("showBase")) base(c);
     cube(c, dt * 1000);
     if (h.active && isShown()) postInvalidateDelayed(rotating || alignment != null || spin.active() ? 16 : 40);
   }

@@ -47,7 +47,7 @@ public class Home extends Activity implements SensorEventListener {
   }
 
   boolean on(String k) {
-    return pref.getBoolean(k, true);
+    return pref.getBoolean(k, !k.equals("rays"));
   }
 
   private static final Spin.Mode[] ROTATION_MODES = Spin.Mode.values();
@@ -598,9 +598,17 @@ public class Home extends Activity implements SensorEventListener {
         slider(l, "Синий", "blue", 255, 0, 255);
       }
       slider(l, "Яркость контуров", "brightness", 100, 0, 100);
-      toggle(l, "Свечение", "glow");
-      toggle(l, "Лучи", "rays");
+      toggle(l, "Свечение плиток", "glow");
+      toggle(l, "Световой конус", "rays");
+      toggle(l, "Свечение платформы", "baseGlow");
+      toggle(l, "Пульсация платформы", "basePulse");
+      toggle(l, "Отражение куба на полу", "cubeReflection");
       toggle(l, "Частицы", "particles");
+      slider(l, "Количество частиц, %", "lightCount", 25, 0, 100);
+      slider(l, "Скорость частиц, %", "lightSpeed", 40, 1, 100);
+      slider(l, "Размер частиц, %", "lightSize", 30, 1, 100);
+      slider(l, "Длина светового следа, %", "lightTrail", 15, 0, 100);
+      toggle(l, "Реакция на вращение", "lightTwist");
     } else {
       String[] modes = new String[ROTATION_MODES.length];
       for (Spin.Mode style : ROTATION_MODES) modes[style.ordinal()] = style.title;
@@ -722,7 +730,15 @@ public class Home extends Activity implements SensorEventListener {
         slider(l, "Количество капель, %", "waterDrops", 75, 0, 100);
         toggle(l, "Звуки воды", "waterSound");
         toggle(l, "Вибрация при выборе", "waterHaptic");
-        choose(l, "Качество воды", "waterQuality", "Авто", "Среднее", "Высокое", "Максимальное");
+        choose(
+            l,
+            "Качество воды",
+            "waterQuality",
+            "Авто",
+            "Среднее",
+            "Высокое",
+            "Ультра",
+            "Экономичный");
         break;
       case 8:
         action(l, "Выбрать домашний экран", () -> go(Settings.ACTION_HOME_SETTINGS));

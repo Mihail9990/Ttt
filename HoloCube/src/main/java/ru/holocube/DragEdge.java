@@ -55,6 +55,21 @@ final class DragEdge {
     hull[hullSize++] = points[i+1];
   }
 
+  // Lowest point of the projected cube at a particle's horizontal position.
+  float bottomAt(float px) {
+    float low = -Float.MAX_VALUE;
+    for (int i = 0, j = hullSize - 2; i < hullSize; j = i, i += 2) {
+      float a = hull[j], b = hull[i];
+      if (px < min(a, b) || px > max(a, b)) continue;
+      float y =
+          a == b
+              ? max(hull[i + 1], hull[j + 1])
+              : hull[j + 1] + (hull[i + 1] - hull[j + 1]) * (px - a) / (b - a);
+      low = max(y, low);
+    }
+    return low;
+  }
+
   static double area(float[] p, int n) {
     double sum = 0;
     for (int i = 2; i + 3 < n; i += 2)

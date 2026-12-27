@@ -311,35 +311,32 @@ class Scene extends View {
     c.restore();
   }
 
+  final PlatformLight platform = new PlatformLight();
+
   void base(Canvas c) {
     float r = R;
-    if (h.on("glow")) {
+    float pulse = platform.flow.pulse;
+    if (h.on("cubeReflection")) platform.floor(c, this);
+    if (h.on("baseGlow")) {
       c.save();
       c.translate(X, B + .18f * r);
       c.scale(1, .34f);
-      light(c, 0, 0, 1.40f * r, alpha(color, 175));
+      light(c, 0, 0, 1.40f * r, alpha(color, 119));
       c.restore();
     }
     if (h.on("rays")) beam(c, r);
-    if (h.on("glow")) {
+    if (h.on("baseGlow")) {
       c.save();
       c.translate(X, B + r * .29f);
       c.scale(1, .19f);
-      light(c, 0, 0, 1.20f * r, alpha(color, 164));
+      light(c, 0, 0, 1.20f * r, alpha(color, 102));
       c.restore();
       c.save();
       c.translate(X, B + r * .26f);
       c.scale(.35f, 1);
-      light(c, 0, 0, .55f * r, alpha(color, 106));
+      light(c, 0, 0, .55f * r, alpha(color, 74));
       c.restore();
     }
-    if (h.on("particles"))
-      for (int i = 0; i < 34; i++) {
-        float z = (t * .25f + i * .618f) % 1;
-        fill(alpha(color, (int) (210 * (1 - z))));
-        c.drawCircle(
-            X + (float) sin(i * 83) * r * (.3f + z), B - z * (B - Y), d * (1 + i % 3) * .55f, p);
-      }
     c.save();
     c.translate(X, B);
     c.scale(r, r * .20f);
@@ -377,23 +374,24 @@ class Scene extends View {
     for (int j = 0; j < 3; j++) c.drawArc(-.65f, -.65f, .65f, .65f, j * 120 - t * 18, 54, false, p);
     line(-1, .018f);
     c.drawArc(-.84f, -.84f, .84f, .84f, t * 42, 89, false, p);
-    light(c, 0, 0, .81f, color);
-    light(c, 0, 0, .4f, -1);
+    light(c, 0, 0, .77f + .055f * pulse, color);
+    light(c, 0, 0, .35f + .052f * pulse, -1);
     c.restore();
     c.save();
     c.translate(X, B);
     c.scale(1, .23f);
     light(c, 0, 0, .84f * r, alpha(color, 170));
-    light(c, 0, 0, .34f * r, 0xffefffff);
+    light(c, 0, 0, (.31f+.06f*pulse) * r, 0xffefffff);
     c.restore();
-    light(c, X, B, .42f * r, alpha(color, 130));
-    if (h.on("glow")) {
-      light(c, X, B, .22f * r, 0xccf0ffff);
+
+    if (h.on("baseGlow")) {
+      light(c, X, B, (.22f + .036f * pulse) * r, alpha(color, 104));
       for (float k : new float[] {-.84f, .84f}) {
         light(c, X + k * r, B + .11f * r, .18f * r, alpha(color, 205));
         light(c, X + k * r, B + .11f * r, .055f * r, 0xeeffffff);
       }
     }
+    if(h.on("particles")) platform.particles(c,this);
   }
 
   class Cell {
@@ -494,9 +492,14 @@ class Scene extends View {
     }
     float ms = delta * h.num("motion", 100) / 100f, pitch = 2 * S / n;
     graphite = h.num("material", 0) == 1;
-    if (!preview) drawBar(c);
     cells.sort(BY_DEPTH);
-    if (!preview) boundary.project(axes, X, Y, S, thickness / n);
+    boundary.project(axes, X, Y, S, thickness / n);
+    if (h.on("showBase")) {
+      platform.flow.advance(
+          rot, delta * .001f, h.num("lightSpeed", 40), h.on("lightTwist"), h.on("basePulse"));
+      base(c);
+    }
+    if (!preview) drawBar(c);
     tiles.frame(ms);
     if (!preview)
       for (int i = 0; i < panel.count; i++) {
@@ -756,7 +759,10 @@ class Scene extends View {
     color = h.tint();
     WaterMenu water = h.water;
     if (water != null) water.advance(now);
-    if ((water == null || water.m.stage < 1) && h.side.page == null && h.on("clock") && Y - S * 1.74f > 105 * d) {
+    if ((water == null || water.m.stage < 1)
+        && h.side.page == null
+        && h.on("clock")
+        && Y - S * 1.74f > 105 * d) {
       if (minute != System.currentTimeMillis() / 60000) {
         minute = System.currentTimeMillis() / 60000;
         time = android.text.format.DateFormat.getTimeFormat(h).format(new Date());
@@ -767,7 +773,6 @@ class Scene extends View {
     }
     if (h.side.page == null) {
       if (water != null) water.stage(this);
-      if (h.on("showBase")) base(c);
       cube(c, dt * 1000);
     } else if (!h.side.overlay) drawBar(c);
     if (isShown() && h.active) {
@@ -794,7 +799,8 @@ class Scene extends View {
       () -> {
         if (mode == null || moved || h.moving != null) return;
         String key = mode;
-        if (h.on("waterHaptic") || key.equals("base")) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (h.on("waterHaptic") || key.equals("base"))
+          performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if (key.equals("base")) {
           standReady = true;
           return;

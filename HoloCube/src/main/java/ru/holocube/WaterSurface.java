@@ -14,7 +14,7 @@ final class WaterSurface {
   final Home h;
   final WaterMotion m;
   final Bitmap room;
-  final int segments, grid, drops, light, tint;
+  final int segments, grid, drops, light, tint, quality;
   final float bend;
   final float[] lens, film, x, y, cs, sn;
   final float[] reflected;
@@ -36,11 +36,13 @@ final class WaterSurface {
   WaterSurface(Home home, WaterMotion motion, List<String> titles, String appName) {
     h = home;
     m = motion;
-    int quality = h.num("waterQuality", 0);
-    if (quality == 0) {
+    int choice = h.num("waterQuality", 0);
+    if (choice == 0) {
       ActivityManager am = h.getSystemService(ActivityManager.class);
-      quality = am.isLowRamDevice() || am.getMemoryClass() <= 96 ? 1 : m.width >= 1080 ? 3 : 2;
+      choice = am.isLowRamDevice() || am.getMemoryClass() <= 96 ? 4 : m.width >= 1080 ? 3 : 2;
     }
+    // Stored values 1..3 retain the meaning used by 0.22.
+    quality = choice == 4 ? 0 : choice;
     segments = quality * 80 + 144;
     grid = quality * 10 + 14;
     drops = h.num("waterDrops", 75) * (quality * 6 + 22) / 100;
@@ -140,7 +142,7 @@ final class WaterSurface {
     int a = (int) (m.icon * 255);
     outline(w.ax, w.ay, t);
     tendrils(c, t, a);
-    liquid(c, t, a);
+    liquid(c, w, t, a);
     // Collapsing air pockets follow the same origin as the column of water.
     float nozzle = w.originSize * (.34f + .65f * (1 - m.open)) * m.icon;
     image(c, 7, w.ax, w.ay - nozzle * .42f, nozzle, (int) (a * .34f));
@@ -254,10 +256,10 @@ final class WaterSurface {
   final LinearGradient neckShader =
       new LinearGradient(0, -1, 0, 1, neck, null, Shader.TileMode.CLAMP);
 
-  void liquid(Canvas c, float t, int alpha) {
+  void liquid(Canvas c, WaterMenu menu, float t, int alpha) {
     c.save();
     c.clipPath(path);
-    if (bend > 0) {
+    if (!menu.drawRefraction(c) && bend > 0) {
       int index = 0;
       for (int j = 0; j <= grid; j++) {
         float v = m.height * j / grid;

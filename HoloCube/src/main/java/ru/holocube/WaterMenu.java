@@ -24,6 +24,7 @@ final class WaterMenu extends FrameLayout {
   final ArrayList<Runnable> actions = new ArrayList<>();
   final WaterMotion m;
   final WaterSurface surface;
+  final WaterGL optics;
   final float speed, closeSpeed;
   final float[] liquid = new float[8], savedQuad = new float[8];
   float ax, ay, originSize, ix, iy, ms, out, pressX, pressY;
@@ -59,6 +60,15 @@ final class WaterMenu extends FrameLayout {
     closeSpeed = h.num("waterClose", 100) * .01f;
     m = new WaterMotion(s.W, s.H, h.num("waterSize", 95), actions.size(), h.num("waterMotion", 80));
     surface = new WaterSurface(h, m, titles, name);
+    boolean gl =
+        surface.quality > 0
+            && h.num("room", 0) != 7
+            && h.getSystemService(android.app.ActivityManager.class)
+                    .getDeviceConfigurationInfo()
+                    .reqGlEsVersion
+                >= 0x30000;
+    optics = gl ? new WaterGL(this) : null;
+    if (optics != null) addView(optics, -1, -1);
     setWillNotDraw(false);
     setClickable(true);
     setElevation(h.dp(15));
@@ -234,7 +244,7 @@ final class WaterMenu extends FrameLayout {
   }
 
   @Override
-  protected void onDraw(Canvas c) {
+  protected void dispatchDraw(Canvas c) {
     long now = SystemClock.uptimeMillis();
     advance(now);
     if (out >= 1) {
@@ -244,10 +254,21 @@ final class WaterMenu extends FrameLayout {
       }
       return;
     }
+    if (optics != null) optics.update();
     surface.draw(c, this, now);
     if (!animatingStage() && pressed < 0 && now - impact > 900) {
-      if (m.movement > 0) postInvalidateDelayed(24);
+      if (m.movement > 0) postInvalidateDelayed(surface.quality == 0 ? 50 : 24);
     } else postInvalidateOnAnimation();
+  }
+
+  // The child texture is clipped to the exact same contour as the moving rim.
+  // During EGL startup and for software previews the original mesh fills the gap.
+  boolean drawRefraction(Canvas c) {
+    if (optics == null || !c.isHardwareAccelerated()) return false;
+    boolean use = optics.ready;
+    optics.setAlpha(use ? m.open * .9f * m.icon : .001f);
+    super.dispatchDraw(c);
+    return use;
   }
 
   @Override
