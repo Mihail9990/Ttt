@@ -143,10 +143,11 @@ final class DrawerGesture {
     }
 
     float centerX() {
-      return Scene.limit(x, 38 * h.d, h.scene.W - 38 * h.d);
+      return moved ? x : Scene.limit(x, 38 * h.d, h.scene.W - 38 * h.d);
     }
 
     float centerY() {
+      if (moved) return y;
       return y < 150 * h.d ? y + 100 * h.d : y - 74 * h.d;
     }
 
@@ -198,7 +199,7 @@ final class DrawerGesture {
               .toString();
       float half = paint.measureText(title) / 2 + 12 * d;
       cx = Scene.limit(cx, half + 5 * d, getWidth() - half - 5 * d);
-      cy -= 54 * d;
+      cy += cy < 74 * d ? 54 * d : -54 * d;
       paint.setColor(0xf6081933);
       c.drawRoundRect(cx - half, cy - 15 * d, cx + half, cy + 15 * d, 15 * d, 15 * d, paint);
       paint.setColor(Color.WHITE);

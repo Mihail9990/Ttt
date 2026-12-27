@@ -126,7 +126,11 @@ class Scene extends View {
   boolean externalDrag, turned, enteredCube;
 
   void rotateAtEdge(float x, float y) {
-    if (boundary.active != 0) return;
+    if (boundary.active != 0) {
+      // Anchor the repeat at the actual position when the animation finishes.
+      boundary.begin(X, Y, x, y, tiles.footprint);
+      return;
+    }
     if (y >= panel.top - panel.gap) {
       return;
     }
@@ -141,15 +145,7 @@ class Scene extends View {
           }
       if (!enteredCube) return;
     }
-    boundary.begin(X, Y, x, y);
-    for (Cell cell : cells) {
-      boundary.include(cell.q);
-      boundary.include(cell.socket);
-    }
-    boundary.reactionDistance = h.num("reactionDp", 24) * d;
-    if (boundary.reactionDistance == 0 && boundary.outer > 0
-        && (x <= 3 * d || x >= W - 3 * d || y <= 3 * d))
-      boundary.outer = Math.min(boundary.outer, boundary.reach - 1);
+    boundary.begin(X, Y, x, y, tiles.footprint);
     boundary.repeatDistance = h.num("repeatDp", 12) * d;
     boundary.duration = 50000f / h.num("turnRate", 100);
     boundary.enabled = h.on("edgeTurns");
@@ -499,6 +495,7 @@ class Scene extends View {
     graphite = h.num("material", 0) == 1;
     if (!preview) drawBar(c);
     cells.sort(BY_DEPTH);
+    if (!preview) boundary.project(axes, X, Y, S, thickness / n);
     tiles.frame(ms);
     if (!preview)
       for (int i = 0; i < panel.count; i++) {

@@ -58,7 +58,7 @@ public class TransferRunner extends Instrumentation {
         finally {h.pref=real;}
       });
       if(error!=null) throw error;
-      result.putString("stream","PASS capture slider, sticky targets, exit, reaction, cube, dock, both menus, four neighbours, hover, return, magnet, cancel, empty, 834 cube and 50 dock hits");
+      result.putString("stream","PASS capture slider, overlap release, full exit, repeat zone, cube, dock, both menus, four neighbours, hover, return, magnet, cancel, empty, 834 cube and 50 dock hits");
       finish(Activity.RESULT_OK,result);
     } catch(Throwable e) {
       result.putString("stream",android.util.Log.getStackTraceString(e));
@@ -102,6 +102,7 @@ public class TransferRunner extends Instrumentation {
     TileDrag drag = s.tiles;
     drag.x = x;
     drag.y = y;
+    drag.footprint();
     drag.target = drag.find();
     check(drag.target == expected, "target at " + x + "," + y);
   }
@@ -138,6 +139,8 @@ public class TransferRunner extends Instrumentation {
   void checkTargets() {
     TileDrag drag = s.tiles;
     Scene.Cell a = s.quick[1], b = s.quick[2], above = s.quick[6];
+    Scene.Cell top = s.quick[16];
+    h.put(top.key, h.slot(a.key));
     for (int style = 0; style <= 1; style++) {
       h.set("swap", style);
       drag.source = s.pool.get(40);
@@ -151,8 +154,10 @@ public class TransferRunner extends Instrumentation {
       point(a, a.cx, a.cy);
       point(a, a.cx, (a.cy+above.cy)/2 - 1);
       point(above, above.cx, above.cy);
-      point(above, above.cx, s.panel.top + 3);
-      point(null, above.cx, s.panel.top - 1);
+      point(top, top.cx, top.cy);
+      float topClear = top.cy - s.panel.radius - drag.radius();
+      point(top, top.cx, topClear + 2);
+      point(null, top.cx, topClear - 1);
       drag.prepare(a, 500, 70);
       check(a.motion.lift == 0 && a.motion.travel == 0, "return");
       drag.cancel();
@@ -162,12 +167,35 @@ public class TransferRunner extends Instrumentation {
     point(center, (center.cx+right.cx)/2 + 1, center.cy);
     point(right, right.cx, right.cy);
     float edge = right.q[2];
-    point(null, edge + 2, right.cy);
+    float clear = edge + drag.radius();
+    point(right, clear - 2, right.cy);
+    h.set("releaseArea", 70);
+    point(null, clear - 2, right.cy);
+    h.set("releaseArea", 100);
+    point(right, right.cx, right.cy);
+    point(null, clear + 1, right.cy);
+
+    float outer = s.X + (1 + 2 * s.thickness / 3) * s.S * 8 / 7;
+    float out = outer + drag.radius();
     s.enteredCube = true;
-    s.rotateAtEdge(edge + 23*s.d, s.Y);
-    check(s.boundary.active == 0, "early edge turn");
-    s.rotateAtEdge(edge + 25*s.d, s.Y);
-    check(s.boundary.active == 1, "missed edge turn");
+    drag.extract = 1;
+    drag.x = out - 2;
+    drag.y = s.Y;
+    drag.updateTarget();
+    check(s.boundary.active == 0, "still overlaps");
+    drag.x = out + 6;
+    drag.updateTarget();
+    check(s.boundary.active == 1, "missed full exit");
+    s.boundary.advance(s.rot, s.boundary.duration);
+    drag.y += s.S * .4f;
+    drag.updateTarget();
+    check(s.boundary.active == 0, "side drift");
+    drag.x = out - 2;
+    drag.updateTarget();
+    drag.x = out + 1;
+    drag.updateTarget();
+    check(s.boundary.active == 1, "re-entry at different position");
+    s.rot.copy(new Rotation());
     s.boundary.reset();
     s.turned = s.enteredCube = false;
   }

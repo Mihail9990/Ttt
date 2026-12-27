@@ -11,56 +11,64 @@ class DragEdgeTest {
     for (int i = 0; i < 8; i++) check(Math.abs(a[i] - b[i]) < .001);
   }
 
+  static float[] square(float x, float y, float r) {
+    return new float[]{x-r,y-r, x+r,y-r, x+r,y+r, x-r,y+r};
+  }
+
+  static void move(DragEdge edge, int dir, float along, float across, float radius) {
+    float x = Math.abs(dir) == 1 ? dir * along : across;
+    float y = Math.abs(dir) == 2 ? dir / 2 * along : across;
+    edge.begin(0, 0, x, y, square(x, y, radius));
+  }
+
   public static void main(String[] args) {
-    DragEdge edgeTest = new DragEdge();
-    Rotation pose = new Rotation();
-    edgeTest.outer = 100;
-    edgeTest.ux = 1;
-    edgeTest.reach = 135;
-    for (int frame = 0; frame < 600; frame++) edgeTest.advance(pose, 16);
-    check(Math.abs(pose.w - Math.sqrt(.5)) < .0001);
-    edgeTest.reach = 113;
-    check(!edgeTest.advance(pose, 16));
-    edgeTest.reach = 124;
-    check(!edgeTest.advance(pose, 16));
-    edgeTest.reach = 125;
-    check(edgeTest.advance(pose, 16));
-    for (int frame = 0; frame < 600; frame++) edgeTest.advance(pose, 16);
-    check(Math.abs(pose.w) < .0001);
-    edgeTest.reach = 137;
-    check(edgeTest.advance(pose, 16));
-    for (int frame = 0; frame < 100; frame++) edgeTest.advance(pose, 16);
-    check(Math.abs(pose.w + Math.sqrt(.5)) < .0001);
-    edgeTest.enabled = false;
-    edgeTest.reach = 200;
-    check(!edgeTest.advance(pose, 16));
-    // A brief excursion between frames must latch the turn even if the
-    // next input already returns to the cube before the first draw.
-    DragEdge quick = new DragEdge();
-    Rotation quickPose = new Rotation();
-    float[] face = {-100, -100, 100, -100, 100, 100, -100, 100};
-    for (int dp = 0; dp <= 80; dp++) {
-      for (float density : new float[] {1, 1.5f, 3}) {
-        for (int dir : new int[] {-2, -1, 1, 2}) {
-          DragEdge edge = new DragEdge();
-          edge.reactionDistance = dp * density;
-          for (float delta : new float[] {-.1f, 0, .1f}) {
-            float reach = 100 + edge.reactionDistance + delta;
-            float x = Math.abs(dir) == 1 ? dir * reach : 0;
-            edge.begin(0, 0, x, dir / 2 * reach);
-            edge.include(face);
-            check(edge.direction() == (delta > 0 ? dir : 0));
-          }
-        }
-      }
+    DragEdge edge = new DragEdge();
+    float[] slot = square(0, 0, 50);
+    for (int percent = 70; percent <= 100; percent++) {
+      check(edge.holds(slot, square(percent-.1f, 0, 50), percent));
+      check(!edge.holds(slot, square(percent, 0, 50), percent));
     }
-    quick.begin(0, 0, 101, 0);
-    quick.include(face);
-    check(quick.advance(quickPose, 0) && quick.active == 1);
-    quick.begin(0, 0, 85, 0);
-    quick.include(face);
-    check(quick.advance(quickPose, quick.duration));
-    check(quick.active == 0 && Math.abs(quickPose.w - Math.sqrt(.5)) < .0001);
+    check(edge.holds(slot, square(95,0,50),100));
+    check(!edge.holds(slot, square(95,0,50),95));
+    for (int dir : new int[]{-2,-1,1,2}) {
+      Rotation pose = new Rotation();
+      edge.reset();
+      edge.project(pose.axes(), 0, 0, 105, 0);
+      move(edge, dir, 139.9f, 0, 20);
+      check(!edge.advance(pose, 0));
+      move(edge, dir, 141, 0, 20);
+      check(edge.advance(pose, 0) && edge.active == dir);
+      check(edge.advance(pose, edge.duration));
+      for (int frame=0; frame<600; frame++) check(!edge.advance(pose,16));
+      move(edge, dir, 141, 80, 20);
+      check(!edge.advance(pose, 0));
+      move(edge, dir, 152, 80, 20);
+      check(!edge.advance(pose, 0));
+      move(edge, dir, 153, 80, 20);
+      check(edge.advance(pose, edge.duration));
+      // Return just inside, then exit elsewhere, short of the previous stop.
+      move(edge, dir, 139, -55, 20);
+      check(!edge.advance(pose, 0));
+      move(edge, dir, 140.5f, -55, 20);
+      check(edge.advance(pose, 0) && edge.active == dir);
+      move(edge, dir, 85, 0, 20);
+      check(edge.advance(pose, edge.duration));
+      check(Math.abs(pose.w + Math.sqrt(.5)) < .0001);
+      edge.enabled = false;
+      move(edge, dir, 205, 0, 20);
+      check(!edge.advance(pose, 0));
+      edge.enabled = true;
+    }
+    Rotation tilted = new Rotation();
+    tilted.turn(0,0,Math.PI/4);
+    edge.project(tilted.axes(),0,0,105,0);
+    edge.begin(0,0,100,100,square(100,100,20));
+    check(edge.direction()==0); // corner still inside the diamond
+    edge.begin(0,0,106,106,square(106,106,20));
+    check(edge.direction()!=0);
+    edge.project(new Rotation().axes(),0,0,105,.1f);
+    move(edge,1,146,0,20);
+    check(edge.direction()==0); // protruding rim
     Random random = new Random(99);
     for (int n = 2; n <= 7; n++) {
       Rotation r = new Rotation();
@@ -75,10 +83,10 @@ class DragEdgeTest {
       for (int dir : new int[] {1, -1, 2, -2}) {
         int x = Math.abs(dir) == 1 ? dir : 0, y = dir / 2;
         for (int off : new int[] {-60, -10, -1, 0, 1}) {
-          DragEdge edge = new DragEdge();
-          float reach = 120f + off;
-          edge.begin(0, 0, x * reach, y * reach);
-          for (int i = 4 * n * n; i < 5 * n * n; i++) edge.include(start[i]);
+          edge.reset();
+          edge.project(r.axes(), 0, 0, 105, 0);
+          float radius = 120f / n;
+          move(edge, dir, 120 + radius + off - .01f, 0, radius);
           check(edge.direction() == (off > 0 ? dir : 0));
           for (int step = 0; step < 60; step++) edge.advance(r, 16);
           if (off == 1) {

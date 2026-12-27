@@ -18,6 +18,7 @@ final class TileDrag {
   Scene.Cell source, target;
   boolean dragging, dropping;
   String drawerId;
+  final float[] footprint = new float[8];
 
   void fromDrawer(String id, float px, float py) {
     // This temporary tile has no slot. The drawer always keeps the original app.
@@ -223,8 +224,7 @@ final class TileDrag {
     lean = Scene.limit(lean + (px - x) * .25f, -8, 8);
     x = px;
     y = py;
-    s.rotateAtEdge(x, y);
-    target = find();
+    updateTarget();
     if (a == MotionEvent.ACTION_UP) {
       dropping = true;
       elapsed = 0;
@@ -234,15 +234,40 @@ final class TileDrag {
     s.invalidate();
   }
 
+  float radius() {
+    return drawerId == null ? 1.16f * s.S / h.num("grid", 3) : h.dp(70) * .5f;
+  }
+
+  // The same four screen corners drive rendering, socket release and edge turns.
+  void footprint() {
+    float r = radius();
+    double angle = drawerId == null ? toRadians(lean) : 0;
+    float c = r * (float) cos(angle), sn = r * (float) sin(angle);
+    for (int i = 0; i < 8; i += 2) {
+      float u = s.unit[i], v = s.unit[i+1];
+      footprint[i] = x + c * u - sn * v;
+      footprint[i+1] = y + sn * u + c * v;
+    }
+  }
+
+  void updateTarget() {
+    footprint();
+    if (extract >= 1) s.rotateAtEdge(x, y);
+    target = find();
+  }
+
   Scene.Cell find() {
     if (drawerId != null && h.folderTarget("", x, y) != null) return null;
     boolean dock = s.panel.containsDrag(x, y);
     Scene.Cell candidate = dock ? s.quickAt(x, y) : s.pick(x, y);
-    if (candidate == null) return null;
-    if (candidate.captures(x, y)) return candidate == source ? null : candidate;
-    // Keep the last socket across gaps, but never across surfaces or hidden faces.
-    if (target == null || dock != target.key.startsWith("D")) return null;
-    return dock || s.cells.contains(target) ? target : null;
+    if (candidate != null && candidate.captures(x, y))
+      return candidate == source ? null : candidate;
+    if (target == null) return null;
+    boolean wasDock = target.key.startsWith("D");
+    if (!wasDock && !s.cells.contains(target)) return null;
+    if (h.slot(target.key).isEmpty())
+      return candidate != null && dock == wasDock ? target : null;
+    return s.boundary.holds(target.q, footprint, h.num("releaseArea", 100)) ? target : null;
   }
 
   void frame(float ms) {
@@ -255,7 +280,7 @@ final class TileDrag {
       elapsed += ms;
       return;
     }
-    target = find();
+    updateTarget();
     if (target == null) return;
     if (target.key.startsWith("D")) {
       for (int i = 0; i < s.panel.count; i++) consider(s.quick[i]);
@@ -370,18 +395,18 @@ final class TileDrag {
     }
     Scene.Cell dest = target == null ? source : target;
     float t = TileMotion.landing(progress()), f = TileMotion.smooth(extract);
-    float px = x, py = y - min(pitch * .66f, s.d * 46);
-    if (target != null) {
-      px += (dest.cx - x) * .22f;
-      py += (dest.cy - y) * .22f;
+    if (!dropping && extract >= 1) {
+      s.tile(c, source, footprint);
+      return;
     }
+    float px = x, py = y;
     float startX = source.cx + source.nx * pitch * .26f;
     float startY = source.cy + (source.ny * .26f - .045f) * pitch;
     px = startX + (px - startX) * f;
     py = startY + (py - startY) * f;
     px += (dest.cx - px) * t;
     py += (dest.cy - py) * t - pitch * .18f * (float) sin(PI * progress());
-    float r = pitch * .58f;
+    float r = radius();
     float[] quad = s.floating;
     for (int i = 0; i < 8; i += 2) {
       int from = TileMotion.corner(source.q, i), to = TileMotion.corner(dest.q, i);
