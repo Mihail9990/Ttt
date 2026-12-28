@@ -49,6 +49,7 @@ public class PlatformRunner extends TransferRunner {
                   !h.on("rays")
                       && h.on("particles")
                       && h.on("basePulse")
+                      && h.on("mist") && h.on("mistTwist")
                       && h.on("lightTwist")
                       && h.on("cubeReflection"),
                   "defaults");
@@ -71,9 +72,14 @@ public class PlatformRunner extends TransferRunner {
                 }
               }
               check(foundCone, "cone switch");
-              check(sliders >= 5, "sliders");
+              check(sliders >= 10, "sliders");
               s.onDraw(canvas);
               shot("platform_default");
+              h.pref.edit().putBoolean("particles", false).putInt("mistDensity", 65)
+                  .putInt("mistColor", 2).apply();
+              s.onDraw(canvas);
+              shot("platform_mist");
+              h.pref.edit().remove("particles").remove("mistDensity").remove("mistColor").apply();
               h.pref.edit().putBoolean("rays", true).apply();
               s.onDraw(canvas);
               shot("platform_cone");
@@ -101,6 +107,7 @@ public class PlatformRunner extends TransferRunner {
                   .putBoolean("particles", false)
                   .putBoolean("lightTwist", false)
                   .putBoolean("basePulse", false)
+                  .putBoolean("mist", false)
                   .putBoolean("cubeReflection", false)
                   .apply();
               s.onDraw(canvas);

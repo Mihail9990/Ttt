@@ -609,6 +609,16 @@ public class Home extends Activity implements SensorEventListener {
       slider(l, "Размер частиц, %", "lightSize", 30, 1, 100);
       slider(l, "Длина светового следа, %", "lightTrail", 15, 0, 100);
       toggle(l, "Реакция на вращение", "lightTwist");
+      l.addView(label("Туманность", 18));
+      toggle(l, "Дымка и световая пыль", "mist");
+      slider(l, "Плотность дымки, %", "mistDensity", 20, 0, 100);
+      slider(l, "Яркость туманности, %", "mistBrightness", 30, 0, 100);
+      slider(l, "Скорость движения, %", "mistSpeed", 25, 0, 100);
+      slider(l, "Интенсивность завихрений, %", "mistSwirl", 20, 0, 100);
+      slider(l, "Количество световой пыли, %", "mistDust", 25, 0, 100);
+      toggle(l, "Реакция дымки на вращение", "mistTwist");
+      choose(l, "Цвет дымки", "mistColor", "Цвет платформы", "Голубой", "Сиреневый",
+          "Мятный", "Золотой", "Белый");
     } else {
       String[] modes = new String[ROTATION_MODES.length];
       for (Spin.Mode style : ROTATION_MODES) modes[style.ordinal()] = style.title;

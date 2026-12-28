@@ -312,6 +312,7 @@ class Scene extends View {
   }
 
   final PlatformLight platform = new PlatformLight();
+  private PlatformMist mist;
 
   void base(Canvas c) {
     float r = R;
@@ -497,6 +498,10 @@ class Scene extends View {
     if (h.on("showBase")) {
       platform.flow.advance(
           rot, delta * .001f, h.num("lightSpeed", 40), h.on("lightTwist"), h.on("basePulse"));
+      if (h.on("mist")) {
+        if (mist == null) mist = new PlatformMist();
+        mist.draw(c, this, delta * .001f);
+      }
       base(c);
     }
     if (!preview) drawBar(c);
