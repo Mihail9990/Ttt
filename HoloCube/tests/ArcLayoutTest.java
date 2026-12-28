@@ -16,7 +16,11 @@ public class ArcLayoutTest {
                   float ax = 180 + (2 * col + 1 - n) * r;
                   float ay = y + (2 * row + 1 - n) * r;
                   GlassLayout g = new GlassLayout(1, commands, 360, 740, size, ax, ay, r, 1,
-                      false, n, y, base);
+                      false, n, 180, y, base);
+                  GlassLayout middle = new GlassLayout(1, commands, 360, 740, size,
+                      180, ay, r, 1, false, n, 180, y, base);
+                  assert g.cx == 180 && g.cy == middle.cy;
+                  assert g.shiftY == middle.shiftY && g.cubeScale == middle.cubeScale;
                   assert g.down == (row == n - 1);
                   float side = g.cx + g.width * .499f;
                   float mid = g.cy + g.bend(side);

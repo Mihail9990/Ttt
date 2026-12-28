@@ -55,6 +55,12 @@ final class DragEdge {
     hull[hullSize++] = points[i+1];
   }
 
+  // Copy only the active vertices. The scratch hull also contains the closing point.
+  int copyOutline(float[] xy) {
+    System.arraycopy(hull, 0, xy, 0, hullSize);
+    return hullSize;
+  }
+
   // Lowest point of the projected cube at a particle's horizontal position.
   float bottomAt(float px) {
     float low = -Float.MAX_VALUE;

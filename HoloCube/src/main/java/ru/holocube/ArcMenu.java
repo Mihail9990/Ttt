@@ -83,7 +83,26 @@ final class ArcMenu {
     }
   }
 
-  void rear(Canvas c) {
+  private final float[] outline = new float[48];
+  private final Path mask = new Path();
+
+  // Side slabs are already painted in Scene. Hide the entire rear pass, including
+  // the glow, inside the current cube silhouette before applying the ribbon transform.
+  void rearBehindCube(Canvas c, DragEdge boundary) {
+    if (width <= 0 || height < .02f) return;
+    int n = boundary.copyOutline(outline);
+    if (n < 6) return;
+    mask.rewind();
+    mask.moveTo(outline[0], outline[1]);
+    for (int i = 2; i < n; i += 2) mask.lineTo(outline[i], outline[i + 1]);
+    mask.close();
+    c.save();
+    c.clipOutPath(mask);
+    rear(c);
+    c.restore();
+  }
+
+  private void rear(Canvas c) {
     if (width <= 0 || height < .02f) return;
     c.save();
     transform(c);

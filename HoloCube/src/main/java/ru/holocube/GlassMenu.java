@@ -45,7 +45,7 @@ final class GlassMenu {
     g = new GlassLayout(style, menu.actions.size(), menu.s.W, menu.s.H, h.num("waterSize", 95),
         menu.ax, menu.ay, menu.originSize, d, menu.demo,
         !menu.demo && menu.key.startsWith("C") ? h.num("grid", 3) : 0,
-        menu.s.Y, menu.s.B - menu.s.R * .33f - 6 * d);
+        menu.s.X, menu.s.Y, menu.s.B - menu.s.R * .33f - 6 * d);
     arc = style == ARC ? new ArcMenu(this) : null;
     int alpha = 225 - h.num("glassClear", 60) * 16 / 10;
     glass =

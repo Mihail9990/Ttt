@@ -23,6 +23,21 @@ class DragEdgeTest {
 
   public static void main(String[] args) {
     DragEdge edge = new DragEdge();
+    // The projected outline used by the rear ribbon must include both side walls.
+    float[] outline = new float[48];
+    for (int grid = 2; grid <= 7; grid++)
+      for (float depth : new float[] {0, .13f, .3f}) {
+        edge.project(new Rotation().axes(), 200, 300, 105, depth / grid);
+        int count = edge.copyOutline(outline);
+        float left = Float.MAX_VALUE, right = -Float.MAX_VALUE;
+        for (int j = 0; j < count; j += 2) {
+          left = Math.min(left, outline[j]);
+          right = Math.max(right, outline[j]);
+        }
+        float extent = 120 * (1 + 2 * depth / grid);
+        check(Math.abs(left - (200 - extent)) < .001f);
+        check(Math.abs(right - (200 + extent)) < .001f);
+      }
     float[] slot = square(0, 0, 50);
     for (int percent = 70; percent <= 100; percent++) {
       check(edge.holds(slot, square(percent-.1f, 0, 50), percent));

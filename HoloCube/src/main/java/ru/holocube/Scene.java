@@ -505,7 +505,7 @@ class Scene extends View {
       base(c);
     }
     if (!preview && h.water != null && h.water.arc() && !h.water.demo)
-      h.water.glass.arc.rear(c);
+      h.water.glass.arc.rearBehindCube(c, boundary);
     if (!preview) drawBar(c);
     tiles.frame(ms);
     if (!preview)

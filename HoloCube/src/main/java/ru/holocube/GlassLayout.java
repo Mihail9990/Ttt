@@ -21,13 +21,13 @@ final class GlassLayout {
 
   GlassLayout(int style, int count, float screen, float height, int percent,
       float ax, float ay, float halfTile, float density, boolean preview) {
-    this(style, count, screen, height, percent, ax, ay, halfTile, density, preview, 0, 0, 0);
+    this(style, count, screen, height, percent, ax, ay, halfTile, density, preview, 0, 0, 0, 0);
   }
 
   // The projected square is already facing the viewer. Use screen rows even after a roll.
   GlassLayout(int style, int count, float screen, float height, int percent,
       float ax, float ay, float halfTile, float density, boolean preview,
-      int grid, float cubeY, float baseTop) {
+      int grid, float cubeX, float cubeY, float baseTop) {
     this.style = style;
     n = count;
     x = new float[n];
@@ -45,7 +45,8 @@ final class GlassLayout {
     float room = min(min(ax, screen - ax), min(ay - title, height - ay - margin));
     radius = preview ? desired : min(desired, max(.72f * desired, room));
     float extent = style == WHEEL ? radius : width / 2;
-    cx = preview ? screen / 2 : max(extent, min(screen - extent, ax));
+    float centerX = style == ARC && grid > 0 ? cubeX : ax;
+    cx = preview ? screen / 2 : max(extent, min(screen - extent, centerX));
     step = TAU / n;
     rows = style == ARC ? (n <= 7 ? 1 : 2) : style == WHEEL ? 1 : (n + 2) / 2;
     float preferred =
@@ -62,9 +63,11 @@ final class GlassLayout {
       float roomY = baseTop - reserve;
       rowHeight = min(preferred, roomY * .43f / rows);
       float band = rows * rowHeight;
-      // Leave space for the projection across the whole tile, including outside columns.
-      float edge = min(1, (abs(ax - cx) + halfTile) * 2 / width);
-      float gapY = abs(curve) * (1 - (float) sqrt(1 - edge * edge)) + halfTile * (top || down ? .92f : 1.12f);
+      // One pose per row. Reserve clearance for the outermost tile even when
+      // the middle tile is selected. Only the light source follows the column.
+      float edge = min(1, (abs(cubeX - cx) + span) * 2 / width);
+      float rise = abs(curve) * (1 - (float) sqrt(1 - edge * edge));
+      float gapY = max(halfTile * (top || down ? .96f : 1.16f), rise + .24f * halfTile);
       float dir = down ? 1 : -1;
       float anchor = ay - cubeY + dir * halfTile;
       float reach = dir * anchor + span;
