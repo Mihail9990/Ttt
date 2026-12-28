@@ -33,6 +33,16 @@ class AlignmentTest {
       r.turn(rng.nextGaussian(), rng.nextGaussian(), rng.nextGaussian());
       Rotation end = FaceAlignment.nearest(r);
       validate(r, end);
+      for (int face = 0; face < 6; face++) {
+        Rotation goal = FaceAlignment.facing(r, face);
+        check(goal.axes()[face / 2][2] * (face % 2 == 0 ? 1 : -1) > .99999);
+        double dot = FaceAlignment.dot(r, goal);
+        check(dot >= 0);
+        for (int j = 0; j < 4; j++) {
+          goal.turn(0, 0, Math.PI / 2);
+          check(Math.abs(FaceAlignment.dot(r, goal)) <= dot + 1e-7);
+        }
+      }
       String key = "";
       for (float[] row : end.axes()) for (float x : row) key += Math.round(x);
       all.add(key);

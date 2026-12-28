@@ -41,7 +41,8 @@ final class GlassMenu {
     fog = h.num("arcMist", 30) * .01f;
     haze = h.num("arcBrightness", 45) * .01f;
     rate = h.num("arcSpeed", 30) * .001f;
-    g = new GlassLayout(style, menu.actions.size(), menu.s.W, menu.s.H, h.num("waterSize", 95));
+    g = new GlassLayout(style, menu.actions.size(), menu.s.W, menu.s.H, h.num("waterSize", 95),
+        menu.ax, menu.ay, menu.originSize, d, menu.demo);
     int alpha = 225 - h.num("glassClear", 60) * 16 / 10;
     glass =
         new LinearGradient(
@@ -170,7 +171,7 @@ final class GlassMenu {
     float left = g.cx - g.width / 2, right = g.cx + g.width / 2;
     float half = g.rows * g.rowHeight / 2;
     float y = g.bottom - g.width * .04f, gap = max(0, menu.ay - menu.originSize - y);
-    if (!menu.demo && menu.shortcut == null) gap = min(gap, max(0, menu.s.Y - menu.s.S - y));
+
     if (gap > 0) {
       for (int k = 0; k < 10; k++) {
         float x = g.cx + g.width * .31f * (float) sin(k * 7.3 + time * .65);
@@ -431,7 +432,7 @@ final class GlassMenu {
       text.setShadowLayer(3 * d, 0, 0, 0xff001322);
       String name = menu.pressed < 0 ? title : menu.titles.get(menu.pressed).replace('\n', ' ');
       c.drawText(
-          TextUtils.ellipsize(name, text, g.width, TextUtils.TruncateAt.END).toString(),
+          TextUtils.ellipsize(name, text, wheel ? 2 * g.radius : g.width, TextUtils.TruncateAt.END).toString(),
           g.cx,
           g.cy - (g.bottom - g.cy) - g.width * .02f,
           text);

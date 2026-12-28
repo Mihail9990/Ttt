@@ -730,6 +730,8 @@ class Scene extends View {
       if (!tiles.dropping) boundary.advance(rot, dt * 1000);
       if (boundary.active == 0 && !externalDrag && !tiles.dragging) endEdge();
       postInvalidateOnAnimation();
+    } else if (tiles.menuTurn != null) {
+      tiles.advanceMenuTurn(now);
     } else if (mode == null
         && h.panel == null
         && h.water == null
@@ -847,7 +849,7 @@ class Scene extends View {
       baseX = X;
       baseY = B;
       boolean app = (cubeTouch || mode.startsWith("D")) && h.names.containsKey(h.slot(mode));
-      if (!stop && !mode.isEmpty())
+      if ((!stop || app) && !mode.isEmpty())
         postDelayed(hold, mode.equals("base") ? h.standDelay() : app ? h.appDelay() : 1000);
       return true;
     }

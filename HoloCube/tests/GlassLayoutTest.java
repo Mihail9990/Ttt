@@ -26,6 +26,21 @@ public class GlassLayoutTest {
             for (int i = 0; i < 200; i++) g.settle(.016f, .65f);
             assert !g.moving && g.offset == round(g.offset);
           }
+    for (int style = 1; style <= 3; style++)
+      for (int n = 7; n <= 11; n++)
+        for (float x : new float[] {27, 150, 180, 210, 333})
+          for (float y : new float[] {30, 390, 690}) {
+            GlassLayout g = new GlassLayout(style, n, 360, 720, 95, x, y, 23, 1, false);
+            if (style == GlassLayout.WHEEL) {
+              if (y == 390 && abs(x - 180) <= 30) assert g.cx == x && g.cy == y;
+              assert g.cy - g.radius >= 31 && g.bottom <= 715;
+            } else if (y == 30) assert g.cy - g.rows * g.rowHeight / 2 > y + 23;
+            else assert g.bottom <= y - 23 - 5;
+            for (int i = 0; i < n; i++) {
+              assert g.x[i] > 0 && g.x[i] < 360 && g.y[i] > 0 && g.y[i] < 720;
+              assert g.hit(g.x[i], g.y[i]) == i;
+            }
+          }
     Spiral s = new Spiral();
     for (int frame = 0; frame < 100; frame++) {
       s.advance(.016f, frame % 2 == 0 ? 1 : -1);

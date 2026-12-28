@@ -60,6 +60,7 @@ final class WaterMenu extends FrameLayout {
     speed = h.num("waterOpen", 100) * .01f;
     closeSpeed = h.num("waterClose", 100) * .01f;
     m = new WaterMotion(s.W, s.H, h.num("waterSize", 95), actions.size(), h.num("waterMotion", 80));
+    anchor();
     int style = h.num("contextStyle", 0);
     glass = style == 0 ? null : new GlassMenu(this, style, name);
     surface = glass == null ? new WaterSurface(h, m, titles, name) : null;
@@ -77,7 +78,6 @@ final class WaterMenu extends FrameLayout {
     setClickable(true);
     setElevation(h.dp(15));
     setAccessibilityPane(name);
-    anchor();
     start = SystemClock.uptimeMillis();
     impact = start - 2000;
   }
@@ -232,6 +232,13 @@ final class WaterMenu extends FrameLayout {
   // Scene computes its normal coordinates each frame. No saved pose or position changes.
   void stage(Scene scene) {
     if (demo) return;
+    if (glass != null) {
+      if (glass.g.style == GlassLayout.WHEEL && shortcut != null) {
+        shortcut.setScaleX(1 - m.stage);
+        shortcut.setScaleY(1 - m.stage);
+      }
+      return;
+    }
     DockLayout dock = scene.panel;
     int rows = dock.count / DockLayout.COLUMNS;
     // Fit even a four-row dock without moving saved shortcuts or the base.
@@ -241,12 +248,7 @@ final class WaterMenu extends FrameLayout {
     dock.radius = min(dock.radius, .445f * dock.step);
     float bottom = dock.top - h.dp(6);
     float span = scene.B - scene.Y + 1.36f * scene.S + .36f * scene.R;
-    float space =
-        bottom
-            - (glass == null
-                ? m.cy + m.radius * m.aspect
-                : glass.g.bottom + s.H * (glass.g.style == GlassLayout.ARC ? .088f : .023f));
-    if (glass != null) span += scene.S * .43f;
+    float space = bottom - (m.cy + m.radius * m.aspect);
     float scale = mix(1, Scene.limit(space / span, .35f, .79f), m.stage);
     float lift = (scene.B - scene.Y) * scale;
     scene.S *= scale;

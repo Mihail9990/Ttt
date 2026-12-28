@@ -14,6 +14,11 @@ final class GlassLayout {
   boolean moving;
 
   GlassLayout(int style, int count, float screen, float height, int percent) {
+    this(style, count, screen, height, percent, 0, 0, 0, 1, true);
+  }
+
+  GlassLayout(int style, int count, float screen, float height, int percent,
+      float ax, float ay, float halfTile, float density, boolean preview) {
     this.style = style;
     n = count;
     x = new float[n];
@@ -21,20 +26,39 @@ final class GlassLayout {
     w = new float[n];
     h = new float[n];
     angle = new float[n];
-    cx = screen / 2;
+
     float scale = percent * .01f;
     width = min(screen * .99f, height * .83f) * scale;
-    radius = min(screen * .473f, height * .252f) * scale;
+    float title = min(32 * density, height * .09f);
+    float margin = min(6 * density, height * .02f);
+    float desired = min(screen * .473f, height * .252f) * scale;
+    // Fit around off-centre tiles before displacing the wheel. Limit shrinking for readability.
+    float room = min(min(ax, screen - ax), min(ay - title, height - ay - margin));
+    radius = preview ? desired : min(desired, max(.72f * desired, room));
+    float extent = style == WHEEL ? radius : width / 2;
+    cx = preview ? screen / 2 : max(extent, min(screen - extent, ax));
     step = TAU / n;
     rows = style == ARC ? (n <= 7 ? 1 : 2) : style == WHEEL ? 1 : (n + 2) / 2;
-    rowHeight =
+    float preferred =
         style == ARC
             ? min(width * .232f, height * .142f)
             : min(width * .232f, height * .50f / rows);
-    cy =
-        style == ARC
-            ? height * .345f - (rows - 1) * rowHeight * .5f
-            : style == WHEEL ? height * .32f : height * .33f;
+    float curve = style == ARC ? width * .077f : 0;
+    float gap = style == ARC ? min(height * .065f, width * .14f) : margin;
+    float above = ay - halfTile - gap - title - curve;
+    float below = height - ay - halfTile - 2 * margin - title - curve;
+    boolean flip = above < preferred * rows * .7f && below > above;
+    rowHeight = preview || style == WHEEL ? preferred
+        : min(preferred, max(1, (flip ? below : above) / rows));
+    float half = rows * rowHeight / 2;
+    if (preview) {
+      cy = style == ARC ? height * .345f - (rows - 1) * rowHeight * .5f
+          : style == WHEEL ? height * .32f : height * .33f;
+    } else if (style == WHEEL) {
+      cy = max(title + radius, min(height - radius - margin, ay));
+    } else {
+      cy = flip ? ay + halfTile + margin + title + half : ay - halfTile - gap - half - curve;
+    }
     bottom =
         cy
             + (style == WHEEL

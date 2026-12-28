@@ -38,10 +38,16 @@ final class FaceAlignment {
   }
 
   static Rotation nearest(Rotation current) {
+    return facing(current, -1);
+  }
+
+  // Constrain the normal to the touched face, keeping the closest quarter-turn roll.
+  static Rotation facing(Rotation current, int selected) {
     float[][] axes = current.axes();
     double bestFront = -1, bestDot = -1;
     Rotation result = new Rotation();
     for (int face = 0; face < 6; face++) {
+      if (selected >= 0 && selected != face) continue;
       double front = axes[face / 2][2] * (face % 2 == 0 ? 1 : -1);
       if (front < bestFront) continue;
       for (int roll = 0; roll < 4; roll++) {

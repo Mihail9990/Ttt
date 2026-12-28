@@ -46,6 +46,24 @@ final class TileDrag {
   float x, y, lean, elapsed, duration, extract;
 
   WaterMenu menu;
+  FaceAlignment menuTurn;
+
+  // Open after Scene has projected the final frame, outside the draw traversal.
+  void advanceMenuTurn(long now) {
+    FaceAlignment turn = menuTurn;
+    if (!turn.advance(s.rot, now)) {
+      s.postInvalidateOnAnimation();
+      return;
+    }
+    s.save();
+    s.post(() -> {
+      if (menuTurn != turn) return;
+      menuTurn = null;
+      if (h.active && h.water == null && h.names.containsKey(h.slot(source.key)))
+        WaterMenu.show(h, source.key, null);
+      else cancel();
+    });
+  }
   final Scene.Cell[] near = new Scene.Cell[4];
   final ArrayList<Scene.Cell> raised = new ArrayList<>();
 
@@ -65,11 +83,20 @@ final class TileDrag {
     y = s.y0;
     extract = lean = 0;
     s.finishTurn();
-    WaterMenu.show(h, key, null);
+    if (key.startsWith("C")) {
+      int grid = h.num("grid", 3);
+      Rotation goal = FaceAlignment.facing(s.rot, index / (grid * grid));
+      long now = android.os.SystemClock.uptimeMillis();
+      FaceAlignment turn = new FaceAlignment(s.rot, now, h.num("snapSpeed", 50),
+          h.num("snapSmooth", 60), goal, false);
+      if (!turn.advance(s.rot, now)) menuTurn = turn;
+    }
+    if (menuTurn == null) WaterMenu.show(h, key, null);
     s.invalidate();
   }
 
   void cancel() {
+    menuTurn = null;
     if (menu != null) h.close();
     source = target = null;
     drawerId = null;
@@ -82,11 +109,16 @@ final class TileDrag {
 
   void touch(int a, float px, float py) {
     if (dropping) return;
+    if (menuTurn != null && a == MotionEvent.ACTION_DOWN) {
+      cancel();
+      return;
+    }
     if (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN) {
       cancel();
       return;
     }
     if (!dragging && a == MotionEvent.ACTION_MOVE && hypot(px - s.x0, py - s.y0) > 6 * s.d) {
+      menuTurn = null;
       dragging = true;
       if (menu != null) menu.startDrag();
     }
