@@ -11,6 +11,7 @@ import android.text.*;
 final class GlassMenu {
   final WaterMenu menu;
   final GlassLayout g;
+  final ArcMenu arc;
   final Paint ink = new Paint(3);
   final TextPaint text = new TextPaint(3);
   final Path path = new Path();
@@ -42,7 +43,10 @@ final class GlassMenu {
     haze = h.num("arcBrightness", 45) * .01f;
     rate = h.num("arcSpeed", 30) * .001f;
     g = new GlassLayout(style, menu.actions.size(), menu.s.W, menu.s.H, h.num("waterSize", 95),
-        menu.ax, menu.ay, menu.originSize, d, menu.demo);
+        menu.ax, menu.ay, menu.originSize, d, menu.demo,
+        !menu.demo && menu.key.startsWith("C") ? h.num("grid", 3) : 0,
+        menu.s.Y, menu.s.B - menu.s.R * .33f - 6 * d);
+    arc = style == ARC ? new ArcMenu(this) : null;
     int alpha = 225 - h.num("glassClear", 60) * 16 / 10;
     glass =
         new LinearGradient(
@@ -70,6 +74,9 @@ final class GlassMenu {
       if (i == 1 && style != PLATES) label = "Переместить";
       if (i == 6 && style != PLATES) label = "Удалить";
       if (i >= 7) label = label.replace('\n', ' ');
+      if (style == ARC && i < 7)
+        label = new String[] {"Сведения", "Перенести", "Поделиться", "На стол",
+            "Убрать", "Заменить", "Удалить"}[i];
       labels[i] = label.split("\n");
     }
     if (h.num("room", 0) == 7) room = null;
@@ -90,7 +97,7 @@ final class GlassMenu {
   }
 
   void move(float x, float y, long now) {
-    if (g.style == PLATES || menu.ms < 480 || g.hit(menu.pressX, menu.pressY) < 0) return;
+    if (g.style == PLATES || menu.ms < (arc == null ? 480 : 650) || g.hit(menu.pressX, menu.pressY) < 0) return;
     g.move(g.delta(lastX, lastY, x, y), (now - lastMove) * .001f);
     lastX = x;
     lastY = y;
@@ -128,7 +135,7 @@ final class GlassMenu {
   final Matrix matrix = new Matrix();
 
   void pane(Canvas c, float x, float y, float half, boolean active) {
-    if (room != null) {
+    if (room != null && arc == null) {
       c.save();
       c.clipPath(path);
       c.scale(1.055f, 1.055f, x, y);
@@ -167,79 +174,8 @@ final class GlassMenu {
     path.close();
   }
 
-  void arc(Canvas c, float open, float time) {
-    float left = g.cx - g.width / 2, right = g.cx + g.width / 2;
-    float half = g.rows * g.rowHeight / 2;
-    float y = g.bottom - g.width * .04f, gap = max(0, menu.ay - menu.originSize - y);
-
-    if (gap > 0) {
-      for (int k = 0; k < 10; k++) {
-        float x = g.cx + g.width * .31f * (float) sin(k * 7.3 + time * .65);
-        halo(
-            c,
-            x,
-            y + gap * (.5f + .2f * (float) sin(k * 2 + time)),
-            g.width * .21f,
-            gap * .54f,
-            round(174 * fog * haze * open));
-      }
-      for (int i = 0; i < dust * 3; i++) {
-        float z = (float) ((i * .75487 + time * (.32 + .08 * sin(i))) % 1);
-        float x = g.cx + g.width * (.13f + .26f * z) * (float) sin(i * 2.4 + .21 * sin(time + i));
-        fill(cyan);
-        ink.setAlpha(round(open * 740 * z * (1 - z)));
-        c.drawCircle(x, y + (1 - z) * gap, d * (.48f + i % 5 * .235f), ink);
-      }
-    }
-    if (open < 1) {
-      line(cyan, 1.25f * d);
-      ink.setAlpha(round(225 * (float) sin(open * PI)));
-      c.drawLine(menu.ax, menu.ay, mix(menu.ax, g.cx, open), mix(menu.ay, g.cy, open), ink);
-    }
-    c.save();
-    c.translate(mix(menu.ax, g.cx, open), mix(menu.ay, g.cy, open));
-    c.scale(open, open * open);
-    c.translate(-g.cx, -g.cy);
-    band(left, right, g.cy - half, g.cy + half);
-    pane(c, g.cx, g.cy, half, false);
-    if (g.rows == 2) {
-      band(left, right, g.cy - .4f * d, g.cy + .4f * d);
-      fill(0x896bf7ff);
-      c.drawPath(path, ink);
-    }
-    // A faint double lip keeps the ends visibly open against light wallpapers.
-    line(cyan, 1.15f * d);
-    ink.setAlpha(round(160 * light));
-    for (int k = -1; k <= 1; k += 2) {
-      float end = g.cx + k * g.width / 2;
-      path.rewind();
-      path.moveTo(end, g.bottom);
-      path.quadTo(end - k * d * 2, g.bottom + 4 * d, end - k * g.width * .045f, g.bottom + 6 * d);
-      c.drawPath(path, ink);
-    }
-    c.clipRect(left, 0, right, g.bottom + 2 * d);
-    for (int i = 0; i < g.n; i++) {
-      float x = g.x[i];
-      arcCell(c, i, x);
-      if (x - g.w[i] / 2 < left) arcCell(c, i, x + g.width);
-      if (x + g.w[i] / 2 > right) arcCell(c, i, x - g.width);
-    }
-    c.restore();
-  }
-
   boolean active(int i) {
     return menu.pressed == i || menu.selected == i;
-  }
-
-  void arcCell(Canvas c, int i, float x) {
-    float w = g.w[i], y = g.y[i] - g.bend(g.x[i]), half = g.rowHeight / 2;
-    band(x - w / 2, x + w / 2, y - half, y + half);
-    if (active(i)) pane(c, x, y, half, true);
-    else {
-      line(0x445beaff, .65f * d);
-      c.drawPath(path, ink);
-    }
-    content(c, i, x, y + g.bend(x), w, g.rowHeight);
   }
 
   void wheelCell(Canvas c, int i, float p) {
@@ -295,12 +231,18 @@ final class GlassMenu {
   }
 
   void content(Canvas c, int i, float x, float y, float w, float h) {
+    float labelAlpha = 1;
     boolean hot = active(i), plate = g.style == PLATES;
     float r = min(w * .18f, h * (plate ? .196f : .175f));
     float tx = plate ? x + r * .95f : x, ty = plate ? y : y + h * .184f;
     float ix = plate ? x - w * .34f : x, iy = plate ? y : y - h * .205f;
     if (hot) halo(c, x, y, w * .58f, h * .66f, 115);
-    glyph(c, i, ix, iy, r * (hot ? 1 + depth * .15f : 1));
+    if (arc != null) {
+      float reveal = arc.reveal(x);
+      if (reveal <= 0) return;
+      glyph(c, i, ix, iy, r * 1.35f * reveal * (hot ? 1.15f : 1));
+      labelAlpha = ease((reveal - .5f) * 2);
+    } else glyph(c, i, ix, iy, r * (hot ? 1 + depth * .15f : 1));
     String[] words = labels[i];
     float limit = w * (plate ? .655f : g.style == ARC ? .884f : .96f);
     float size = min(plate ? 15 * d : 12 * d, h * (plate ? .30f : .20f));
@@ -308,7 +250,7 @@ final class GlassMenu {
     for (String word : words)
       size = min(size, text.getTextSize() * limit / max(1, text.measureText(word)));
     text.setTextSize(i < 7 ? size : max(min(9 * d, h * .17f), size));
-    text.setColor(-1);
+    text.setColor(Color.argb(round(255 * labelAlpha), 255, 255, 255));
     text.setShadowLayer(d, 0, d, 0xff001124);
     float line = text.getTextSize() * 1.06f;
     for (int k = 0; k < words.length; k++) {
@@ -409,22 +351,9 @@ final class GlassMenu {
                         / (menu.selected >= 0 ? .78f : 1)));
     if (p <= 0) return;
     c.drawColor(round((menu.demo ? 185 : 38) * p) << 24 | 0x000614);
-    if (g.style == ARC) {
-      arc(c, p, menu.m.time * rate);
-      if (menu.pressed >= 0) {
-        text.setTextSize(min(16 * d, g.width * .045f));
-        text.setColor(-1);
-        c.drawText(
-            TextUtils.ellipsize(
-                    menu.titles.get(menu.pressed).replace('\n', ' '),
-                    text,
-                    g.width,
-                    TextUtils.TruncateAt.END)
-                .toString(),
-            g.cx,
-            g.cy - g.rows * g.rowHeight / 2 - 8 * d,
-            text);
-      }
+    if (arc != null) {
+      arc.draw(c, now);
+      return;
     } else {
       boolean wheel = g.style == WHEEL;
       text.setTextSize(min(17 * d, g.width * .05f));

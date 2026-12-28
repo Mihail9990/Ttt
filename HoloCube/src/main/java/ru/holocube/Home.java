@@ -746,9 +746,15 @@ public class Home extends Activity implements SensorEventListener {
             slider(l,"Притяжение, %","glassMagnet",65,0,100);
           }
           if(style==1){
+            choose(l, "Открытие дуги", "arcBuild", "Развёртывание", "Сборка из частиц");
+            slider(l,"Яркость проекции, %","arcBeam",75,0,100);
+            slider(l,"Рассеивание лучей, %","arcScatter",55,0,100);
+            slider(l,"Парение дуги, %","arcFloat",35,0,100);
+            slider(l,"Световая волна, %","arcWave",70,0,100);
+            slider(l,"Выдвижение плитки, %","arcLift",6,0,12);
             slider(l,"Плотность туманности, %","arcMist",30,0,100);
             slider(l,"Яркость дымки, %","arcBrightness",45,0,100);
-            slider(l,"Скорость движения, %","arcSpeed",30,0,100);
+            slider(l,"Скорость частиц, %","arcSpeed",30,0,100);
             slider(l,"Световая пыль, %","arcDust",35,0,100);
           }
           break;

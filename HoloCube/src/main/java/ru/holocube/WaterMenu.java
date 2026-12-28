@@ -209,10 +209,14 @@ final class WaterMenu extends FrameLayout {
     if (glass == null && h.on("waterSound")) h.waterAssets.play(index);
   }
 
+  boolean arc() {
+    return glass != null && glass.arc != null;
+  }
+
   void advance(long now) {
     if (!closing) ms = max(0, (now - start) * speed);
     else if (departing) out = min(1, (now - exit) / 155f);
-    else out = min(1, (now - exit) * closeSpeed / (selected >= 0 ? 440f : 495f));
+    else out = min(1, (now - exit) * closeSpeed / (arc() ? (selected >= 0 ? 560f : 400f) : (selected >= 0 ? 440f : 495f)));
     anchor();
     if (departing) {
       ax = mix(ax, s.tiles.x, ease(out));
@@ -223,6 +227,7 @@ final class WaterMenu extends FrameLayout {
       m.time = ms * .001f;
     } else m.frame(ms, out, selected, ax, ay, ix, iy, now - impact);
     if (closing) m.time += (now - exit) * .001f;
+    if (arc()) glass.arc.advance();
   }
 
   boolean animatingStage() {
@@ -233,6 +238,14 @@ final class WaterMenu extends FrameLayout {
   void stage(Scene scene) {
     if (demo) return;
     if (glass != null) {
+      if (arc()) {
+        scene.Y += glass.g.shiftY * m.stage;
+        scene.S *= mix(1, glass.g.cubeScale, m.stage);
+        if (shortcut != null) {
+          shortcut.setScaleX(glass.arc.scale());
+          shortcut.setScaleY(glass.arc.scale());
+        }
+      }
       if (glass.g.style == GlassLayout.WHEEL && shortcut != null) {
         shortcut.setScaleX(1 - m.stage);
         shortcut.setScaleY(1 - m.stage);
@@ -262,7 +275,7 @@ final class WaterMenu extends FrameLayout {
     if (glass != null) {
       if (glass.g.style == GlassLayout.WHEEL && m.stage >= .99f) return;
       c.save();
-      float scale = glass.g.style == GlassLayout.WHEEL ? 1 - m.stage : 1 + .06f * m.stage;
+      float scale = arc() ? glass.arc.scale() : glass.g.style == GlassLayout.WHEEL ? 1 - m.stage : 1 + .06f * m.stage;
       c.scale(scale, scale, cell.cx, cell.cy);
       s.tile(c, cell, cell.q);
       c.restore();
@@ -296,7 +309,7 @@ final class WaterMenu extends FrameLayout {
     if (glass != null) {
       glass.draw(c, now);
       if (animatingStage() || glass.g.moving && !glass.held) postInvalidateOnAnimation();
-      else if (glass.g.style == GlassLayout.ARC && glass.rate > 0) postInvalidateDelayed(32);
+      else if (arc()) postInvalidateDelayed(32);
       return;
     }
     if (optics != null) optics.update();
@@ -371,11 +384,11 @@ final class WaterMenu extends FrameLayout {
   }
 
   int hit(float x, float y) {
-    return glass == null ? m.hit(x, y) : glass.g.hit(x, y);
+    return glass == null ? m.hit(x, y) : glass.g.hit(x, arc() ? y - glass.arc.drift : y);
   }
 
   void choose(int which) {
-    if (closing || h.water != this || (glass == null ? m.size[which] < m.pitch * .88f : ms < 450))
+    if (closing || h.water != this || (glass == null ? m.size[which] < m.pitch * .88f : ms < (arc() ? 650 : 450)))
       return;
     if (h.on("waterHaptic")) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
     if (glass == null) close(which, m.x[which], m.y[which]);

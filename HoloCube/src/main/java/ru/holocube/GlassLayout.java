@@ -11,6 +11,8 @@ final class GlassLayout {
   final float cx, cy, width, rowHeight, bottom, radius, step;
   final float[] x, y, w, h, angle;
   float offset, velocity;
+  float shiftY, cubeScale = 1, clockRoom, curve;
+  boolean down;
   boolean moving;
 
   GlassLayout(int style, int count, float screen, float height, int percent) {
@@ -19,6 +21,13 @@ final class GlassLayout {
 
   GlassLayout(int style, int count, float screen, float height, int percent,
       float ax, float ay, float halfTile, float density, boolean preview) {
+    this(style, count, screen, height, percent, ax, ay, halfTile, density, preview, 0, 0, 0);
+  }
+
+  // The projected square is already facing the viewer. Use screen rows even after a roll.
+  GlassLayout(int style, int count, float screen, float height, int percent,
+      float ax, float ay, float halfTile, float density, boolean preview,
+      int grid, float cubeY, float baseTop) {
     this.style = style;
     n = count;
     x = new float[n];
@@ -43,7 +52,33 @@ final class GlassLayout {
         style == ARC
             ? min(width * .232f, height * .142f)
             : min(width * .232f, height * .50f / rows);
-    float curve = style == ARC ? width * .077f : 0;
+    curve = style == ARC ? width * .077f : 0;
+    if (style == ARC && grid > 0) {
+      float span = grid * halfTile;
+      down = ay - cubeY > span - 1.5f * halfTile;
+      boolean top = cubeY - ay > span - 1.5f * halfTile;
+      if (down) curve = -curve;
+      float reserve = min(58 * density, baseTop * .23f);
+      float roomY = baseTop - reserve;
+      rowHeight = min(preferred, roomY * .43f / rows);
+      float band = rows * rowHeight;
+      // Leave space for the projection across the whole tile, including outside columns.
+      float edge = min(1, (abs(ax - cx) + halfTile) * 2 / width);
+      float gapY = abs(curve) * edge * edge + halfTile * (top || down ? .48f : 1.04f);
+      float dir = down ? 1 : -1;
+      float anchor = ay - cubeY + dir * halfTile;
+      float reach = dir * anchor + span;
+      cubeScale = min(1, max(.35f, (roomY - gapY - band) / reach));
+      float near = cubeY + cubeScale * anchor + dir * gapY;
+      float lower = max(cubeY + span * cubeScale, near + (down ? band : 0));
+      float upper = min(cubeY - span * cubeScale, near - (down ? 0 : band));
+      shiftY = max(reserve - upper, min(0, baseTop - lower));
+      cy = near + shiftY + dir * band / 2;
+      bottom = cy + band / 2 + max(0, curve);
+      clockRoom = upper + shiftY;
+      place();
+      return;
+    }
     float gap = style == ARC ? min(height * .065f, width * .14f) : margin;
     float above = ay - halfTile - gap - title - curve;
     float below = height - ay - halfTile - 2 * margin - title - curve;
@@ -64,12 +99,14 @@ final class GlassLayout {
             + (style == WHEEL
                 ? radius
                 : rowHeight * rows * .5f + (style == ARC ? width * .077f : 0));
+    down = style == ARC && !preview && flip;
+    clockRoom = cy - (style == WHEEL ? radius : half);
     place();
   }
 
   float bend(float px) {
     float f = (px - cx) * 2 / width;
-    return width * .077f * f * f;
+    return curve * f * f;
   }
 
   int index(int slot) {
