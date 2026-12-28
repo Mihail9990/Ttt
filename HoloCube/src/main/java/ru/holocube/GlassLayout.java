@@ -52,7 +52,7 @@ final class GlassLayout {
         style == ARC
             ? min(width * .232f, height * .142f)
             : min(width * .232f, height * .50f / rows);
-    curve = style == ARC ? width * .077f : 0;
+    curve = style == ARC ? width * .115f : 0;
     if (style == ARC && grid > 0) {
       float span = grid * halfTile;
       down = ay - cubeY > span - 1.5f * halfTile;
@@ -64,7 +64,7 @@ final class GlassLayout {
       float band = rows * rowHeight;
       // Leave space for the projection across the whole tile, including outside columns.
       float edge = min(1, (abs(ax - cx) + halfTile) * 2 / width);
-      float gapY = abs(curve) * edge * edge + halfTile * (top || down ? .48f : 1.04f);
+      float gapY = abs(curve) * (1 - (float) sqrt(1 - edge * edge)) + halfTile * (top || down ? .92f : 1.12f);
       float dir = down ? 1 : -1;
       float anchor = ay - cubeY + dir * halfTile;
       float reach = dir * anchor + span;
@@ -98,7 +98,7 @@ final class GlassLayout {
         cy
             + (style == WHEEL
                 ? radius
-                : rowHeight * rows * .5f + (style == ARC ? width * .077f : 0));
+                : rowHeight * rows * .5f + (style == ARC ? width * .115f : 0));
     down = style == ARC && !preview && flip;
     clockRoom = cy - (style == WHEEL ? radius : half);
     place();
@@ -106,7 +106,12 @@ final class GlassLayout {
 
   float bend(float px) {
     float f = (px - cx) * 2 / width;
-    return curve * f * f;
+    return curve * (1 - (float) sqrt(max(0, 1 - f * f)));
+  }
+
+  // Ellipse rims converge at the sides. Keep touch bounds on the glass.
+  float edgeInset() {
+    return min(rows * rowHeight * .1f, abs(curve) * .2f);
   }
 
   int index(int slot) {
@@ -158,6 +163,8 @@ final class GlassLayout {
       if (style == ARC) {
         d = min(d, width - d);
         v += bend(x[i]) - bend(px);
+        float inset = edgeInset() * abs(bend(px) / curve);
+        if (abs(dy - bend(px)) > rows * rowHeight * .5f - inset) continue;
       }
       if (d <= w[i] / 2 && abs(v) <= h[i] / 2) return i;
     }

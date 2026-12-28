@@ -18,6 +18,11 @@ public class ArcLayoutTest {
                   GlassLayout g = new GlassLayout(1, commands, 360, 740, size, ax, ay, r, 1,
                       false, n, y, base);
                   assert g.down == (row == n - 1);
+                  float side = g.cx + g.width * .499f;
+                  float mid = g.cy + g.bend(side);
+                  float edge = mid + g.rows * g.rowHeight * .5f;
+                  assert g.hit(side, edge - g.edgeInset() * .5f) == -1;
+                  assert g.hit(side, edge - g.edgeInset() * 1.1f) >= 0;
                   assert g.clockRoom > 0 && g.bottom <= base + .01f : g.bottom + " " + base;
                   float x = 180 + (ax - 180) * g.cubeScale;
                   float center = y + g.shiftY + (ay - y) * g.cubeScale;

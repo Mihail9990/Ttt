@@ -64,7 +64,7 @@ final class GlassMenu {
             Shader.TileMode.CLAMP);
     icon = h.icons.get(menu.id);
     text.setTextAlign(Paint.Align.CENTER);
-    text.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+    text.setTypeface(Typeface.create("sans-serif-condensed", arc == null ? Typeface.BOLD : Typeface.NORMAL));
     ink.setStrokeCap(Paint.Cap.ROUND);
     ink.setStrokeJoin(Paint.Join.ROUND);
     labels = new String[g.n][];
@@ -79,7 +79,7 @@ final class GlassMenu {
             "Убрать", "Заменить", "Удалить"}[i];
       labels[i] = label.split("\n");
     }
-    if (h.num("room", 0) == 7) room = null;
+    if (arc != null || h.num("room", 0) == 7) room = null;
     else {
       room =
           Bitmap.createBitmap(
@@ -163,17 +163,6 @@ final class GlassMenu {
     c.drawPath(path, ink);
   }
 
-  void band(float left, float right, float top, float bottom) {
-    float middle = (left + right) / 2;
-    path.rewind();
-    path.moveTo(left, top + g.bend(left));
-    float control = 2 * g.bend(middle) - (g.bend(left) + g.bend(right)) / 2;
-    path.quadTo(middle, top + control, right, top + g.bend(right));
-    path.lineTo(right, bottom + g.bend(right));
-    path.quadTo(middle, bottom + control, left, bottom + g.bend(left));
-    path.close();
-  }
-
   boolean active(int i) {
     return menu.pressed == i || menu.selected == i;
   }
@@ -240,22 +229,32 @@ final class GlassMenu {
     if (arc != null) {
       float reveal = arc.reveal(x);
       if (reveal <= 0) return;
-      glyph(c, i, ix, iy, r * 1.35f * reveal * (hot ? 1.15f : 1));
+      float radius = min(w * .307f, h * .204f) * reveal * (hot ? 1.15f : 1);
+      if (i < 7) arc.symbol(c, i, ix, y - h * .137f, radius);
+      else glyph(c, i, ix, y - h * .137f, radius);
+      ty = y + h * .213f;
       labelAlpha = ease((reveal - .5f) * 2);
     } else glyph(c, i, ix, iy, r * (hot ? 1 + depth * .15f : 1));
     String[] words = labels[i];
-    float limit = w * (plate ? .655f : g.style == ARC ? .884f : .96f);
+    float limit = w * (plate ? .655f : g.style == ARC ? .895f : .96f);
     float size = min(plate ? 15 * d : 12 * d, h * (plate ? .30f : .20f));
+    if (arc != null) size = min(h * .15f, w * .224f);
+    text.setTextScaleX(1);
     text.setTextSize(size);
     for (String word : words)
       size = min(size, text.getTextSize() * limit / max(1, text.measureText(word)));
     text.setTextSize(i < 7 ? size : max(min(9 * d, h * .17f), size));
+    if (arc != null && i < 7) {
+      // Keep the caption height consistent, fitting long words horizontally.
+      text.setTextSize(min(h * .15f, w * .224f));
+      text.setTextScaleX(min(1, limit / max(1, text.measureText(words[0]))));
+    }
     text.setColor(Color.argb(round(255 * labelAlpha), 255, 255, 255));
     text.setShadowLayer(d, 0, d, 0xff001124);
     float line = text.getTextSize() * 1.06f;
     for (int k = 0; k < words.length; k++) {
       String word = words[k];
-      if (text.measureText(word) > limit + 1)
+      if ((arc == null || i >= 7) && text.measureText(word) > limit + 1)
         word = TextUtils.ellipsize(word, text, limit, TextUtils.TruncateAt.END).toString();
       c.drawText(
           word,

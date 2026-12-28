@@ -10,6 +10,7 @@ final class ArcMenu {
   final WaterMenu m;
   final GlassLayout g;
   final boolean particles;
+  final int tint;
   final float beam, scatter, wave, lift, hover, d, half;
   final Path shape = new Path();
   final Paint ink;
@@ -22,6 +23,7 @@ final class ArcMenu {
     d = v.d;
     ink = v.ink;
     Home h = m.h;
+    tint = 234 - h.num("glassClear", 60);
     particles = h.num("arcBuild", 0) == 1;
     beam = h.num("arcBeam", 75) * .01f;
     scatter = h.num("arcScatter", 55) * .01f;
@@ -58,36 +60,164 @@ final class ArcMenu {
     c.translate(-g.cx, -g.cy);
   }
 
+  // The two rims have different apparent depths at the near and far edges.
+  void band(float top, float bottom) {
+    float left = g.cx - g.width / 2, right = left + g.width;
+    float depth = abs(g.curve), tilt = g.edgeInset();
+    float y = g.cy + g.curve;
+    float a = y + top * (1 - tilt / half), b = y + bottom * (1 - tilt / half);
+    float ra = depth - signum(g.curve) * top * tilt / half;
+    float rb = depth - signum(g.curve) * bottom * tilt / half;
+    float sweep = g.down ? -180 : 180;
+    shape.rewind();
+    shape.arcTo(left, a - ra, right, a + ra, 180, sweep, true);
+    shape.arcTo(left, b - rb, right, b + rb, 0, -sweep, false);
+    shape.close();
+  }
+
+  void rim(Canvas c, float strength) {
+    for (int i = 4; i >= 0; i--) {
+      v.line(i == 0 ? 0xffa8faff : 0xff19cbff, d * (1.25f + i * i * .87f));
+      ink.setAlpha(round(strength * (i == 0 ? 245 : 104f / i)));
+      c.drawPath(shape, ink);
+    }
+  }
+
   void rear(Canvas c) {
     if (width <= 0 || height < .02f) return;
     c.save();
     transform(c);
-    float y = g.cy + g.curve;
-    float reach = g.curve * (1.1f + v.depth);
+    float y = g.cy + g.curve, h = half - g.edgeInset();
+    float reach = g.curve * (.46f + v.depth * .37f);
     for (int side = -1; side <= 1; side += 2) {
       float edge = g.cx + side * g.width * .5f;
       float end = g.cx + side * g.width * .17f;
       shape.rewind();
-      shape.moveTo(edge, y - half);
-      shape.quadTo(edge, y - half + reach * .8f, end, y - half + reach);
-      shape.lineTo(end, y + half + reach);
-      shape.quadTo(edge, y + half + reach * .8f, edge, y + half);
+      shape.moveTo(edge, y - h);
+      shape.quadTo(edge, y - h + reach * .8f, end, y - h + reach);
+      shape.lineTo(end, y + h + reach);
+      shape.quadTo(edge, y + h + reach * .8f, edge, y + h);
       shape.close();
-      v.fill(v.cyan);
-      ink.setAlpha(round(30 * height));
+      v.fill(0xff004869);
+      ink.setAlpha(round(95 * height));
       c.drawPath(shape, ink);
-      v.line(v.cyan, d);
-      ink.setAlpha(round(142 * v.light * height));
-      c.drawPath(shape, ink);
-      c.save();
-      c.clipPath(shape);
-      ink.setAlpha(round(42 * height));
-      for (int j = 1; j < 14; j++) {
-        float x = mix(edge, end, j * j / 196f);
-        c.drawLine(x, y - half - abs(reach), x, y + half + abs(reach), ink);
-      }
-      c.restore();
+      shape.rewind();
+      float outer = y + (g.down ? -h : h);
+      shape.moveTo(edge, outer);
+      shape.quadTo(edge, outer + reach * .8f, end, outer + reach);
+      rim(c, height * (.25f + .53f * v.light));
     }
+    c.restore();
+  }
+
+  void glass(Canvas c) {
+    band(-half, half);
+    float a = particles ? ease((phase - .48f) / .32f) : 1;
+    v.fill(0xff001933);
+    ink.setAlpha(round(a * tint));
+    c.drawPath(shape, ink);
+    v.matrix.setScale(1, half);
+    v.matrix.postTranslate(0, g.cy);
+    v.glass.setLocalMatrix(v.matrix);
+    v.fill(-1);
+    ink.setAlpha(round(132 * a));
+    ink.setShader(v.glass);
+    c.drawPath(shape, ink);
+    ink.setShader(null);
+    rim(c, a * (.32f + .68f * v.light));
+    c.clipPath(shape);
+    for (int side = -1; side <= 1; side += 2)
+      v.halo(c, g.cx + side * g.width * .51f, g.cy + g.curve,
+          g.width * .115f, half * 2, round(104 * a * v.light));
+  }
+
+  void symbol(Canvas c, int i, float x, float y, float r) {
+    v.halo(c, x, y, r * 1.8f, r * 1.8f, round(85 * v.light));
+    c.save();
+    c.translate(x, y);
+    c.scale(r / 10, r / 10);
+    int color = v.active(i) ? Color.WHITE : 0xff91f5ff;
+    v.fill(color);
+    Path p = v.path;
+    p.rewind();
+    switch (i) {
+      case 0:
+      case 4:
+        v.line(color, 1.55f);
+        c.drawCircle(0, 0, 8.8f, ink);
+        if (i == 4) c.drawLine(-5, 0, 5, 0, ink);
+        else {
+          v.fill(color);
+          c.drawCircle(.6f, -4.5f, 1.35f, ink);
+          v.line(color, 1.8f);
+          p.moveTo(-1.5f, -1);
+          p.lineTo(.6f, -1);
+          p.lineTo(-.6f, 5);
+          p.lineTo(1.2f, 5);
+        }
+        break;
+      case 1:
+        p.moveTo(0,-10);
+        p.lineTo(-4,-5);
+        p.lineTo(4,-5);
+        p.close();
+        for (int j = 0; j < 4; j++) {
+          c.rotate(90);
+          c.drawRect(-1.25f,-6,1.25f,0,ink);
+          c.drawPath(p,ink);
+        }
+        p.rewind();
+        break;
+      case 2:
+        for (int k = -1; k <= 1; k += 2) {
+          v.line(color, 2.25f);
+          c.drawLine(-6,0,6,k*7,ink);
+          v.fill(color);
+          c.drawCircle(6,k*7,2.9f,ink);
+        }
+        c.drawCircle(-6,0,2.9f,ink);
+        break;
+      case 3:
+        p.moveTo(-10,0);
+        p.lineTo(0,-9);
+        p.lineTo(10,0);
+        p.lineTo(7,0);
+        p.lineTo(7,1);
+        p.lineTo(2,1);
+        p.lineTo(2,8);
+        p.lineTo(-7,8);
+        p.lineTo(-7,0);
+        p.close();
+        p.addCircle(-1,-1,2.5f,Path.Direction.CW);
+        p.setFillType(Path.FillType.EVEN_ODD);
+        c.drawRect(5,2,7,10,ink);
+        c.drawRect(2,5,10,7,ink);
+        break;
+      case 5:
+        p.moveTo(-10,0);
+        p.quadTo(-9,-6,-5,-6);
+        p.lineTo(5,-6);
+        p.lineTo(5,-9);
+        p.lineTo(10,-4.5f);
+        p.lineTo(5,0);
+        p.lineTo(5,-3);
+        p.lineTo(-5,-3);
+        p.close();
+        c.drawPath(p,ink);
+        c.rotate(180);
+        break;
+      case 6:
+        c.drawRoundRect(-9,-7,9,-5,1,1,ink);
+        v.line(color,1.4f);
+        c.drawRoundRect(-3,-9,3,-6,1,1,ink);
+        v.fill(color);
+        c.drawRoundRect(-7,-3.8f,7,9,1.6f,1.6f,ink);
+        v.line(0xff084260,1.8f);
+        c.drawLine(-3,0,3,6,ink);
+        c.drawLine(3,0,-3,6,ink);
+    }
+    c.drawPath(p,ink);
+    p.setFillType(Path.FillType.WINDING);
     c.restore();
   }
 
@@ -100,7 +230,7 @@ final class ArcMenu {
     float p = ease((phase - .09f) / .28f);
     float glow = activation * beam;
     if (m.demo) v.halo(c, x, y, r, r, round(195 * activation));
-    v.halo(c, x, y, r * 1.7f, r * 1.65f, round(128 * glow));
+    v.halo(c, x, y, r * 1.7f, r * 1.65f, round(84 * glow));
     if (p <= 0) return;
     float time = m.m.time * v.rate;
     float len = abs(ty - y);
@@ -110,16 +240,16 @@ final class ArcMenu {
       float strength = glow * (.52f + v.fog * v.haze * 2) * (1 - .52f * t);
       float cx = mix(x, tx, t) + r * .07f * (float)sin(3 * time + t * 6);
       v.halo(c, cx, mix(y, ty, t), mix(r * 1.26f, spread, t), r * .6f + len * .09f,
-          min(120, round(46 * strength * ease((p - t * .84f) / .16f))));
+          min(120, round(57 * strength * ease((p - t * .84f) / .16f))));
     }
     v.halo(c, x, y + dir * r * .89f, r * 1.13f, r * .35f, round(180 * glow * p));
     for (int j = 0; j < 13; j++) {
       float f = (j - 6) / 6f + .04f * (float)sin(time * 4 + j * 23);
-      float sx = x + r * f * .83f, sy = y + dir * r * .38f;
+      float sx = x + r * f * .83f, sy = y + dir * r * .76f;
       float ex = mix(sx, tx + f * spread * .71f, p), ey = mix(sy, ty, p);
       for (int k = 1; k <= 3; k++) {
         v.line(v.cyan, d * k * (.62f + scatter * k));
-        ink.setAlpha(round(46 * glow * p * (1 - .88f * scatter) / k));
+        ink.setAlpha(round(60 * glow * p * (1 - .88f * scatter) / k));
         c.drawLine(sx, sy, ex, ey, ink);
       }
     }
@@ -159,24 +289,15 @@ final class ArcMenu {
     if (m.demo) rear(c);
     c.save();
     transform(c);
-    v.band(left, right, g.cy - half, g.cy + half);
-    if (particles) c.saveLayerAlpha(null, round(255 * ease((phase - .48f) / .32f)));
-    v.pane(c, g.cx, g.cy, half, false);
-    if (particles) c.restore();
-    c.clipPath(v.path);
+    glass(c);
     if (height > .08f) {
       float sweep = phase < 1 ? (phase - .46f) * 2 : (m.m.time / 6) % 1 * 2 - .6f;
       v.halo(c, left + g.width * sweep, g.cy, g.width * .12f, half * 2,
           round(110 * wave * height));
-      v.line(0x225cd9ef, d * .45f);
-      for (int k = 1; k < 30; k++) {
-        float x = left + k * g.width / 30;
-        c.drawLine(x, g.cy - half + g.bend(x), x, g.cy + half + g.bend(x), ink);
-      }
       if (g.rows == 2) {
-        v.band(left, right, g.cy - .4f * d, g.cy + .4f * d);
+        band(-.4f * d, .4f * d);
         v.fill(0x896bf7ff);
-        c.drawPath(v.path, ink);
+        c.drawPath(shape, ink);
       }
       for (int i = 0; i < g.n; i++) {
         float x = g.x[i];
@@ -208,7 +329,8 @@ final class ArcMenu {
     if (opacity < 1) c.saveLayerAlpha(x - g.w[i], y - g.h[i], x + g.w[i], y + g.h[i],
         round(255 * opacity));
     c.save();
-    float slope = 8 * g.curve * (x - g.cx) / (g.width * g.width);
+    float f = (x - g.cx) * 2 / g.width;
+    float slope = 2 * g.curve * f / (g.width * (float)sqrt(max(.28f, 1 - f * f)));
     c.rotate((float)toDegrees(atan(slope)), x, y);
     float side = abs(x - g.cx) * 2 / g.width;
     c.scale(1 - .13f * side * side, active ? .94f : 1, x, y);
