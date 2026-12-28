@@ -4,7 +4,7 @@ import android.graphics.*;
 import static java.lang.Math.*;
 import static ru.holocube.WaterMotion.*;
 
-/** Two passes: distant ends under the cube and the touchable ribbon above it. */
+/** One animated ribbon with a screen-space occlusion mask for its far side. */
 final class ArcMenu {
   final GlassMenu v;
   final WaterMenu m;
@@ -23,7 +23,7 @@ final class ArcMenu {
     d = v.d;
     ink = v.ink;
     Home h = m.h;
-    tint = 234 - h.num("glassClear", 60);
+    tint = 250 - h.num("glassClear", 60) * 3 / 4;
     particles = h.num("arcBuild", 0) == 1;
     beam = h.num("arcBeam", 75) * .01f;
     scatter = h.num("arcScatter", 55) * .01f;
@@ -77,7 +77,7 @@ final class ArcMenu {
 
   void rim(Canvas c, float strength) {
     for (int i = 4; i >= 0; i--) {
-      v.line(i == 0 ? 0xffa8faff : 0xff19cbff, d * (1.25f + i * i * .87f));
+      v.line(i == 0 ? 0xffa8faff : 0xff19cbff, d * (1.55f + i * i * .84f));
       ink.setAlpha(round(strength * (i == 0 ? 245 : 104f / i)));
       c.drawPath(shape, ink);
     }
@@ -86,26 +86,27 @@ final class ArcMenu {
   private final float[] outline = new float[48];
   private final Path mask = new Path();
 
-  // Side slabs are already painted in Scene. Hide the entire rear pass, including
-  // the glow, inside the current cube silhouette before applying the ribbon transform.
-  void rearBehindCube(Canvas c, DragEdge boundary) {
-    if (width <= 0 || height < .02f) return;
-    int n = boundary.copyOutline(outline);
-    if (n < 6) return;
-    mask.rewind();
-    mask.moveTo(outline[0], outline[1]);
-    for (int i = 2; i < n; i += 2) mask.lineTo(outline[i], outline[i + 1]);
-    mask.close();
-    c.save();
-    c.clipOutPath(mask);
-    rear(c);
-    c.restore();
-  }
-
+  // The cube stays fixed in screen space while the entire ribbon moves.
+  // Map its silhouette back into the shared local coordinates of both surfaces.
   private void rear(Canvas c) {
-    if (width <= 0 || height < .02f) return;
+    if (height < .02f || width <= .0001f) return;
     c.save();
-    transform(c);
+    if (!m.demo) {
+      int n = m.s.boundary.copyOutline(outline);
+      if (n < 6) {
+        c.restore();
+        return;
+      }
+      mask.rewind();
+      for (int i = 0; i < n; i += 2) {
+        float x = g.cx + (outline[i] - g.cx) / width;
+        float y = g.cy + (outline[i + 1] - g.cy - drift) / height;
+        if (i == 0) mask.moveTo(x, y);
+        else mask.lineTo(x, y);
+      }
+      mask.close();
+      c.clipOutPath(mask);
+    }
     float y = g.cy + g.curve, h = half - g.edgeInset();
     float reach = g.curve * (.46f + v.depth * .37f);
     for (int side = -1; side <= 1; side += 2) {
@@ -132,19 +133,25 @@ final class ArcMenu {
   void glass(Canvas c) {
     band(-half, half);
     float a = particles ? ease((phase - .48f) / .32f) : 1;
-    v.fill(0xff001933);
+    v.fill(0xff02182c);
     ink.setAlpha(round(a * tint));
     c.drawPath(shape, ink);
     v.matrix.setScale(1, half);
     v.matrix.postTranslate(0, g.cy);
     v.glass.setLocalMatrix(v.matrix);
     v.fill(-1);
-    ink.setAlpha(round(132 * a));
+    ink.setAlpha(round(105 * a));
     ink.setShader(v.glass);
     c.drawPath(shape, ink);
     ink.setShader(null);
     rim(c, a * (.32f + .68f * v.light));
     c.clipPath(shape);
+    // A rounded inner bevel catches the cyan edge light; leave the centre dark.
+    for (int i = 1; i <= 5; i++) {
+      v.line(0xff37caff, min(half * .52f, d * (2 + i * 3)));
+      ink.setAlpha(round(a * v.light * 62 / i));
+      c.drawPath(shape, ink);
+    }
     for (int side = -1; side <= 1; side += 2)
       v.halo(c, g.cx + side * g.width * .51f, g.cy + g.curve,
           g.width * .115f, half * 2, round(104 * a * v.light));
@@ -305,9 +312,10 @@ final class ArcMenu {
     assemble(c);
     if (width <= 0) return;
     float left = g.cx - g.width / 2, right = g.cx + g.width / 2;
-    if (m.demo) rear(c);
     c.save();
     transform(c);
+    // Draw both halves on every menu frame, even when Scene is cached.
+    rear(c);
     glass(c);
     if (height > .08f) {
       float sweep = phase < 1 ? (phase - .46f) * 2 : (m.m.time / 6) % 1 * 2 - .6f;
@@ -350,9 +358,13 @@ final class ArcMenu {
     c.save();
     float f = (x - g.cx) * 2 / g.width;
     float slope = 2 * g.curve * f / (g.width * (float)sqrt(max(.28f, 1 - f * f)));
-    c.rotate((float)toDegrees(atan(slope)), x, y);
+    // Keep vertical strokes upright while the baseline follows the glass.
+    c.translate(x, y);
+    c.skew(0, slope * .82f);
+    c.translate(-x, -y);
     float side = abs(x - g.cx) * 2 / g.width;
-    c.scale(1 - .13f * side * side, active ? .94f : 1, x, y);
+    float perspective = 1 - .16f * side * side;
+    c.scale(perspective, (active ? .94f : 1) * (1 - .09f * side * side), x, y);
     if (active) {
       v.halo(c, x, y, g.w[i], g.h[i] * .68f, 98);
       c.translate(0, d * 1.5f);

@@ -138,7 +138,11 @@ final class GlassLayout {
         h[i] = rowHeight;
         float col = slot - row * first + offset;
         col -= cols * floor((col + .5f) / cols);
-        x[i] = cx - width / 2 + (col + .5f) * w[i];
+        // Ease outer commands away from the turn of the glass. The mapping
+        // is continuous at both ends, including while swiping through the seam.
+        float u = 2 * (col + .5f) / cols - 1;
+        angle[i] = u;
+        x[i] = cx + width * .5f * arcPosition(u);
         y[i] = cy + (row - (rows - 1) * .5f) * rowHeight + bend(x[i]);
       } else {
         x[i] =
@@ -152,6 +156,10 @@ final class GlassLayout {
     }
   }
 
+  static float arcPosition(float u) {
+    return u * (.94f + .06f * u * u);
+  }
+
   int hit(float px, float py) {
     float dx = px - cx, dy = py - cy;
     if (style == WHEEL) {
@@ -161,10 +169,18 @@ final class GlassLayout {
       return index(Math.floorMod(slot, n));
     }
     if (abs(dx) > width / 2) return -1;
+    float point = dx * 2 / width;
+    if (style == ARC) {
+      // Undo the perspective once for the pointer, then hit-test equal slots.
+      float projected = point;
+      for (int k = 0; k < 3; k++)
+        point -= (arcPosition(point) - projected) / (.94f + .18f * point * point);
+    }
     for (int i = 0; i < n; i++) {
       float d = abs(px - x[i]), v = py - y[i];
       if (style == ARC) {
-        d = min(d, width - d);
+        float distance = abs(point - angle[i]);
+        d = min(distance, 2 - distance) * width * .5f;
         v += bend(x[i]) - bend(px);
         float inset = edgeInset() * abs(bend(px) / curve);
         if (abs(dy - bend(px)) > rows * rowHeight * .5f - inset) continue;

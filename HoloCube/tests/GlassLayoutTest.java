@@ -20,6 +20,17 @@ public class GlassLayoutTest {
               for (int i = 0; i < count; i++) {
                 assert g.x[i] >= 0 && g.x[i] <= size[0] && g.y[i] > 0 && g.y[i] < size[1];
                 assert g.hit(g.x[i], g.y[i]) == i : style + " " + i + " " + g.offset;
+                if (style == GlassLayout.ARC) {
+                  // Sample both sides of each projected cell during a swipe, including wrap.
+                  for (int sign : new int[]{-1, 1}) {
+                    float u = g.angle[i] + sign * .94f * g.w[i] / g.width;
+                    if (u > 1) u -= 2;
+                    if (u < -1) u += 2;
+                    float x = g.cx + g.width * .5f * GlassLayout.arcPosition(u);
+                    float y = g.y[i] - g.bend(g.x[i]) + g.bend(x);
+                    assert g.hit(x, y) == i : "projected edge " + i;
+                  }
+                }
                 checks++;
               }
             }

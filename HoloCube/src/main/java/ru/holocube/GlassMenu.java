@@ -229,10 +229,10 @@ final class GlassMenu {
     if (arc != null) {
       float reveal = arc.reveal(x);
       if (reveal <= 0) return;
-      float radius = min(w * .307f, h * .204f) * reveal * (hot ? 1.15f : 1);
-      if (i < 7) arc.symbol(c, i, ix, y - h * .137f, radius);
-      else glyph(c, i, ix, y - h * .137f, radius);
-      ty = y + h * .213f;
+      float radius = min(w * .30f, h * .194f) * reveal * (hot ? 1.15f : 1);
+      if (i < 7) arc.symbol(c, i, ix, y - h * .11f, radius);
+      else glyph(c, i, ix, y - h * .11f, radius);
+      ty = y + h * .205f;
       labelAlpha = ease((reveal - .5f) * 2);
     } else glyph(c, i, ix, iy, r * (hot ? 1 + depth * .15f : 1));
     String[] words = labels[i];
