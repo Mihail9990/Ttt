@@ -3,4 +3,5 @@
   <instrumentation android:name="ru.holocube.TransferRunner" android:targetPackage="ru.holocube" />
   <instrumentation android:name="ru.holocube.WaterRunner" android:targetPackage="ru.holocube" />
   <instrumentation android:name="ru.holocube.PlatformRunner" android:targetPackage="ru.holocube" />
+  <instrumentation android:name="ru.holocube.GlassRunner" android:targetPackage="ru.holocube" />
 </manifest>

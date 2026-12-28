@@ -611,6 +611,7 @@ public class Home extends Activity implements SensorEventListener {
       toggle(l, "Реакция на вращение", "lightTwist");
       l.addView(label("Туманность", 18));
       toggle(l, "Дымка и световая пыль", "mist");
+      choose(l, "Вид дымки", "mistStyle", "Спираль", "Облака");
       slider(l, "Плотность дымки, %", "mistDensity", 20, 0, 100);
       slider(l, "Яркость туманности, %", "mistBrightness", 30, 0, 100);
       slider(l, "Скорость движения, %", "mistSpeed", 25, 0, 100);
@@ -729,17 +730,35 @@ public class Home extends Activity implements SensorEventListener {
         action(l, "Добавить виджет", this::widget);
         break;
       case 9:
+        choose(l, "Стиль", "contextStyle", "Водяное меню", "Голографическая дуга", "Радиальное меню", "Стеклянные пластины");
         action(l, "Посмотреть анимацию", () -> WaterMenu.preview(this));
         slider(l, "Размер меню, %", "waterSize", 95, 75, 100);
         slider(l, "Скорость открытия, %", "waterOpen", 100, 50, 200);
         slider(l, "Скорость закрытия, %", "waterClose", 100, 50, 200);
+        toggle(l, "Вибрация при выборе", "waterHaptic");
+        int style = num("contextStyle",0);
+        if(style!=0){
+          slider(l,"Прозрачность стекла, %","glassClear",60,0,100);
+          slider(l,"Яркость подсветки, %","glassLight",75,0,100);
+          slider(l,"Глубина, %","glassDepth",65,0,100);
+          if(style!=3) {
+            slider(l,"Инерция, %","glassInertia",55,0,100);
+            slider(l,"Притяжение, %","glassMagnet",65,0,100);
+          }
+          if(style==1){
+            slider(l,"Плотность туманности, %","arcMist",30,0,100);
+            slider(l,"Яркость дымки, %","arcBrightness",45,0,100);
+            slider(l,"Скорость движения, %","arcSpeed",30,0,100);
+            slider(l,"Световая пыль, %","arcDust",35,0,100);
+          }
+          break;
+        }
         slider(l, "Прозрачность воды, %", "waterClear", 65, 0, 100);
         slider(l, "Преломление, %", "waterBend", 80, 0, 100);
         slider(l, "Блики и отражения, %", "waterLight", 95, 0, 100);
         slider(l, "Движение и волны, %", "waterMotion", 80, 0, 100);
         slider(l, "Количество капель, %", "waterDrops", 75, 0, 100);
         toggle(l, "Звуки воды", "waterSound");
-        toggle(l, "Вибрация при выборе", "waterHaptic");
         choose(
             l,
             "Качество воды",

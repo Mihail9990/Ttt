@@ -11,7 +11,7 @@ sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 tools="$ANDROID_HOME/build-tools/35.0.0"
 export PATH="$tools:$PATH"
 javac -source 8 -target 8 -bootclasspath "$sdk:$tools/core-lambda-stubs.jar" \
-  -cp "$APP_JAR" -d "$out" TransferRunner.java WaterRunner.java PlatformRunner.java
+  -cp "$APP_JAR" -d "$out" TransferRunner.java WaterRunner.java PlatformRunner.java GlassRunner.java
 aapt2 link -I "$sdk" --manifest AndroidManifest.xml --min-sdk-version 29 \
   --target-sdk-version 35 -o "$out/base.apk"
 cd "$out"
@@ -49,3 +49,14 @@ adb pull /sdcard/Android/data/ru.holocube/files
 ```
 
 Тест использует отдельные настройки qa_lights и сохраняет кадры platform_default, platform_mist, platform_cone, platform_turn и platform_quiet. Он проверяет переключатель конуса, отклик на вращение, отключение эффектов, четыре высоты панели и экономичный режим. Затем открывает предпросмотр и ожидает первый кадр от шейдера GLES. В этом тесте программная отрисовка вместо GLES считается ошибкой. В самом лаунчере она предусмотрена как запасной вариант.
+
+## Меню и спираль
+
+Для 0.25 доступны дополнительные проверки в отдельном профиле qa_glass.
+
+```bash
+adb shell am instrument -w ru.holocube.tests/ru.holocube.GlassRunner
+adb pull /sdcard/Android/data/ru.holocube/files
+```
+
+Тест сохраняет spiral.png и glass1.png…glass3.png, проверяет нажатия, однократность срабатывания подменённой команды, восстановление положения и закрытие предпросмотра.

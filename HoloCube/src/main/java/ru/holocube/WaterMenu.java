@@ -25,6 +25,7 @@ final class WaterMenu extends FrameLayout {
   final WaterMotion m;
   final WaterSurface surface;
   final WaterGL optics;
+  final GlassMenu glass;
   final float speed, closeSpeed;
   final float[] liquid = new float[8], savedQuad = new float[8];
   float ax, ay, originSize, ix, iy, ms, out, pressX, pressY;
@@ -59,9 +60,12 @@ final class WaterMenu extends FrameLayout {
     speed = h.num("waterOpen", 100) * .01f;
     closeSpeed = h.num("waterClose", 100) * .01f;
     m = new WaterMotion(s.W, s.H, h.num("waterSize", 95), actions.size(), h.num("waterMotion", 80));
-    surface = new WaterSurface(h, m, titles, name);
+    int style = h.num("contextStyle", 0);
+    glass = style == 0 ? null : new GlassMenu(this, style, name);
+    surface = glass == null ? new WaterSurface(h, m, titles, name) : null;
     boolean gl =
-        surface.quality > 0
+        surface != null
+            && surface.quality > 0
             && h.num("room", 0) != 7
             && h.getSystemService(android.app.ActivityManager.class)
                     .getDeviceConfigurationInfo()
@@ -91,7 +95,23 @@ final class WaterMenu extends FrameLayout {
       FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(diameter, diameter);
       lp.leftMargin = round(m.px[i] - diameter * .5f);
       lp.topMargin = round(m.py[i] - diameter * .5f);
+      if (glass != null) {
+        GlassLayout g = glass.g;
+        lp.width = round(g.w[i]);
+        lp.height = round(g.h[i]);
+        lp.leftMargin = round(g.x[i] - lp.width / 2f);
+        lp.topMargin = round(g.y[i] - lp.height / 2f);
+      }
       addView(target, lp);
+    }
+  }
+
+  void positionTargets() {
+    GlassLayout g = glass.g;
+    for (int i = 0; i < g.n; i++) {
+      View v = getChildAt(i);
+      v.setX(g.x[i] - v.getWidth() / 2f);
+      v.setY(g.y[i] - v.getHeight() / 2f);
     }
   }
 
@@ -186,7 +206,7 @@ final class WaterMenu extends FrameLayout {
   }
 
   void sound(int index) {
-    if (h.on("waterSound")) h.waterAssets.play(index);
+    if (glass == null && h.on("waterSound")) h.waterAssets.play(index);
   }
 
   void advance(long now) {
@@ -198,7 +218,10 @@ final class WaterMenu extends FrameLayout {
       ax = mix(ax, s.tiles.x, ease(out));
       ay = mix(ay, s.tiles.y, ease(out));
     }
-    m.frame(ms, out, selected, ax, ay, ix, iy, now - impact);
+    if (glass != null) {
+      m.stage = ease(ms / 495) * (1 - ease(out));
+      m.time = ms * .001f;
+    } else m.frame(ms, out, selected, ax, ay, ix, iy, now - impact);
     if (closing) m.time += (now - exit) * .001f;
   }
 
@@ -218,7 +241,12 @@ final class WaterMenu extends FrameLayout {
     dock.radius = min(dock.radius, .445f * dock.step);
     float bottom = dock.top - h.dp(6);
     float span = scene.B - scene.Y + 1.36f * scene.S + .36f * scene.R;
-    float space = bottom - (m.cy + m.radius * m.aspect);
+    float space =
+        bottom
+            - (glass == null
+                ? m.cy + m.radius * m.aspect
+                : glass.g.bottom + s.H * (glass.g.style == GlassLayout.ARC ? .088f : .023f));
+    if (glass != null) span += scene.S * .43f;
     float scale = mix(1, Scene.limit(space / span, .35f, .79f), m.stage);
     float lift = (scene.B - scene.Y) * scale;
     scene.S *= scale;
@@ -229,6 +257,15 @@ final class WaterMenu extends FrameLayout {
   }
 
   void liquidTile(Canvas c, Scene.Cell cell) {
+    if (glass != null) {
+      if (glass.g.style == GlassLayout.WHEEL && m.stage >= .99f) return;
+      c.save();
+      float scale = glass.g.style == GlassLayout.WHEEL ? 1 - m.stage : 1 + .06f * m.stage;
+      c.scale(scale, scale, cell.cx, cell.cy);
+      s.tile(c, cell, cell.q);
+      c.restore();
+      return;
+    }
     float w = m.icon * (.035f + .105f * (1 - m.open));
     for (int i = 0; i < 8; i += 2) {
       float dx = cell.q[i] - cell.cx, dy = cell.q[i + 1] - cell.cy;
@@ -252,6 +289,12 @@ final class WaterMenu extends FrameLayout {
         finished = true;
         post(this::complete);
       }
+      return;
+    }
+    if (glass != null) {
+      glass.draw(c, now);
+      if (animatingStage() || glass.g.moving && !glass.held) postInvalidateOnAnimation();
+      else if (glass.g.style == GlassLayout.ARC && glass.rate > 0) postInvalidateDelayed(32);
       return;
     }
     if (optics != null) optics.update();
@@ -292,14 +335,21 @@ final class WaterMenu extends FrameLayout {
       pressX = ix = x;
       pressY = iy = y;
       impact = down;
-      pressed = m.hit(x, y);
+      if (glass != null) glass.down(x, y, down);
+      pressed = hit(x, y);
     } else if (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN) {
       pressed = -1;
       cancelled = true;
       back();
     } else if (a == MotionEvent.ACTION_MOVE) {
       if (hypot(x - pressX, y - pressY) > h.dp(9)) drag = true;
-      if (pressed >= 0 && m.hit(x, y) != pressed) {
+      if (glass != null && drag) {
+        glass.move(x, y, SystemClock.uptimeMillis());
+        positionTargets();
+        pressed = -1;
+        cancelled = true;
+      }
+      if (pressed >= 0 && hit(x, y) != pressed) {
         pressed = -1;
         cancelled = true;
       }
@@ -309,7 +359,8 @@ final class WaterMenu extends FrameLayout {
         impact = SystemClock.uptimeMillis() - 48;
       }
     } else if (a == MotionEvent.ACTION_UP) {
-      if (pressed >= 0 && m.hit(x, y) == pressed) choose(pressed);
+      if (glass != null) glass.release(SystemClock.uptimeMillis());
+      if (pressed >= 0 && hit(x, y) == pressed) choose(pressed);
       else if (!cancelled && !drag && pressed < 0) close(-1, x, y);
       pressed = -1;
     }
@@ -317,10 +368,16 @@ final class WaterMenu extends FrameLayout {
     return true;
   }
 
+  int hit(float x, float y) {
+    return glass == null ? m.hit(x, y) : glass.g.hit(x, y);
+  }
+
   void choose(int which) {
-    if (closing || h.water != this || m.size[which] < m.pitch * .88f) return;
+    if (closing || h.water != this || (glass == null ? m.size[which] < m.pitch * .88f : ms < 450))
+      return;
     if (h.on("waterHaptic")) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-    close(which, m.x[which], m.y[which]);
+    if (glass == null) close(which, m.x[which], m.y[which]);
+    else close(which, glass.g.x[which], glass.g.y[which]);
   }
 
   void startDrag() {

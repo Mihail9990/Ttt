@@ -1,0 +1,135 @@
+package ru.holocube;
+
+import static java.lang.Math.*;
+
+/** Positions are in screen pixels. Indices always refer to the original action list. */
+final class GlassLayout {
+  static final int ARC = 1, WHEEL = 2, PLATES = 3;
+  static final float TAU = (float) (2 * PI);
+  private static final int[] ORDER = {0, 2, 1, 5, 3, 4};
+  final int style, n, rows;
+  final float cx, cy, width, rowHeight, bottom, radius, step;
+  final float[] x, y, w, h, angle;
+  float offset, velocity;
+  boolean moving;
+
+  GlassLayout(int style, int count, float screen, float height, int percent) {
+    this.style = style;
+    n = count;
+    x = new float[n];
+    y = new float[n];
+    w = new float[n];
+    h = new float[n];
+    angle = new float[n];
+    cx = screen / 2;
+    float scale = percent * .01f;
+    width = min(screen * .99f, height * .83f) * scale;
+    radius = min(screen * .473f, height * .252f) * scale;
+    step = TAU / n;
+    rows = style == ARC ? (n <= 7 ? 1 : 2) : style == WHEEL ? 1 : (n + 2) / 2;
+    rowHeight =
+        style == ARC
+            ? min(width * .232f, height * .142f)
+            : min(width * .232f, height * .50f / rows);
+    cy =
+        style == ARC
+            ? height * .345f - (rows - 1) * rowHeight * .5f
+            : style == WHEEL ? height * .32f : height * .33f;
+    bottom =
+        cy
+            + (style == WHEEL
+                ? radius
+                : rowHeight * rows * .5f + (style == ARC ? width * .077f : 0));
+    place();
+  }
+
+  float bend(float px) {
+    float f = (px - cx) * 2 / width;
+    return width * .077f * f * f;
+  }
+
+  int index(int slot) {
+    if (slot < 6) return ORDER[slot];
+    return slot == n - 1 ? 6 : slot + 1;
+  }
+
+  void place() {
+    for (int slot = 0; slot < n; slot++) {
+      int i = index(slot);
+      if (style == WHEEL) {
+        angle[i] = (slot - 1 + offset) * step - TAU / 4;
+        x[i] = cx + radius * .686f * (float) cos(angle[i]);
+        y[i] = cy + radius * .686f * (float) sin(angle[i]);
+        w[i] = radius * min(.50f, 3.55f / n);
+        h[i] = w[i];
+      } else if (style == ARC) {
+        int first = (n + rows - 1) / rows, row = slot / first;
+        int cols = row == 0 ? first : n - first;
+        w[i] = width / cols;
+        h[i] = rowHeight;
+        float col = slot - row * first + offset;
+        col -= cols * floor((col + .5f) / cols);
+        x[i] = cx - width / 2 + (col + .5f) * w[i];
+        y[i] = cy + (row - (rows - 1) * .5f) * rowHeight + bend(x[i]);
+      } else {
+        x[i] =
+            cx
+                + (i == 6 || (n % 2 == 0 && slot == n - 2) ? 0 : slot % 2 == 0 ? -.25f : .25f)
+                    * width;
+        y[i] = cy + ((i == 6 ? rows - 1 : slot / 2) - (rows - 1) * .5f) * rowHeight;
+        w[i] = width * (i == 6 ? .68f : .48f);
+        h[i] = rowHeight * .92f;
+      }
+    }
+  }
+
+  int hit(float px, float py) {
+    float dx = px - cx, dy = py - cy;
+    if (style == WHEEL) {
+      double r = hypot(dx, dy);
+      if (r < radius * .355f || r > radius) return -1;
+      int slot = round((float) (atan2(dy, dx) + TAU / 4) / step - offset) + 1;
+      return index(Math.floorMod(slot, n));
+    }
+    if (abs(dx) > width / 2) return -1;
+    for (int i = 0; i < n; i++) {
+      float d = abs(px - x[i]), v = py - y[i];
+      if (style == ARC) {
+        d = min(d, width - d);
+        v += bend(x[i]) - bend(px);
+      }
+      if (d <= w[i] / 2 && abs(v) <= h[i] / 2) return i;
+    }
+    return -1;
+  }
+
+  float delta(float x0, float y0, float x1, float y1) {
+    if (style == ARC) return (x1 - x0) / w[0];
+    if (style != WHEEL) return 0;
+    double a = atan2(y1 - cy, x1 - cx) - atan2(y0 - cy, x0 - cx);
+    return (float) atan2(sin(a), cos(a)) / step;
+  }
+
+  void move(float distance, float dt) {
+    offset += distance;
+    velocity = max(-9, min(9, distance / max(.012f, dt)));
+    moving = true;
+    place();
+  }
+
+  void settle(float dt, float magnet) {
+    if (!moving) return;
+    if (abs(velocity) > .35f) {
+      offset += velocity * dt;
+      velocity *= exp(-6 * dt);
+    } else {
+      velocity = 0;
+      offset += (round(offset) - offset) * (1 - exp(-(8 + magnet * 14) * dt));
+      if (abs(round(offset) - offset) < .001f) {
+        offset = round(offset);
+        moving = false;
+      }
+    }
+    place();
+  }
+}

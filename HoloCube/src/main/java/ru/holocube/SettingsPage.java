@@ -40,7 +40,7 @@ final class SettingsPage {
     "Интерьер",
     "Панель",
     "Системные настройки",
-    "Водяное меню"
+    "Меню приложения"
   };
   final String[] styles = {"Glass", "Graphite", "Aurora"};
 
