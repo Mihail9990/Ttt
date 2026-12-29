@@ -12,6 +12,7 @@ final class GlassMenu {
   final WaterMenu menu;
   final GlassLayout g;
   final ArcMenu arc;
+  final PlateGlass plates;
   final Paint ink = new Paint(3);
   final TextPaint text = new TextPaint(3);
   final Path path = new Path();
@@ -47,6 +48,7 @@ final class GlassMenu {
         !menu.demo && menu.key.startsWith("C") ? h.num("grid", 3) : 0,
         menu.s.X, menu.s.Y, menu.s.B - menu.s.R * .33f - 6 * d);
     arc = style == ARC ? new ArcMenu(this) : null;
+    plates = style == PLATES ? new PlateGlass(this) : null;
     int alpha = 225 - h.num("glassClear", 60) * 16 / 10;
     glass =
         new LinearGradient(
@@ -64,22 +66,23 @@ final class GlassMenu {
             Shader.TileMode.CLAMP);
     icon = h.icons.get(menu.id);
     text.setTextAlign(Paint.Align.CENTER);
-    text.setTypeface(Typeface.create("sans-serif-condensed", arc == null ? Typeface.BOLD : Typeface.NORMAL));
+    text.setTypeface(Typeface.create("sans-serif-condensed", style == WHEEL ? Typeface.BOLD : Typeface.NORMAL));
     ink.setStrokeCap(Paint.Cap.ROUND);
     ink.setStrokeJoin(Paint.Join.ROUND);
     labels = new String[g.n][];
     for (int i = 0; i < g.n; i++) {
       String label = menu.titles.get(i);
       if (i == 0 && style != PLATES) label = "О\nприложении";
-      if (i == 1 && style != PLATES) label = "Переместить";
+      if (i == 1) label = "Переместить";
       if (i == 6 && style != PLATES) label = "Удалить";
+      if (style == PLATES && i == 4) label = label.replace('\n', ' ');
       if (i >= 7) label = label.replace('\n', ' ');
       if (style == ARC && i < 7)
         label = new String[] {"Сведения", "Перенести", "Поделиться", "На стол",
             "Убрать", "Заменить", "Удалить"}[i];
       labels[i] = label.split("\n");
     }
-    if (arc != null || h.num("room", 0) == 7) room = null;
+    if (style != WHEEL || h.num("room", 0) == 7) room = null;
     else {
       room =
           Bitmap.createBitmap(
@@ -191,40 +194,23 @@ final class GlassMenu {
   void plate(Canvas c, int i, float p) {
     boolean hot = active(i);
     float x = g.x[i], y = g.y[i], w = g.w[i] / 2, h = g.h[i] / 2;
-    float tilt = (x - g.cx) / g.width * h * .39f * depth;
     c.save();
     c.translate(mix(menu.ax, x, p), mix(menu.ay, y, p));
     float scale = hot ? 1 + .10f * depth : menu.pressed >= 0 ? 1 - .06f * depth : 1;
     c.scale(p * scale, p * p * scale);
     c.rotate((1 - p) * (x - g.cx) * 35 / g.width + (hot ? -3 * depth : 0));
-    c.translate(-x, -y);
-    path.rewind();
-    path.moveTo(x - w, y - h + tilt);
-    path.lineTo(x + w, y - h - tilt);
-    path.lineTo(x + w, y + h + tilt);
-    path.lineTo(x - w, y + h - tilt);
-    path.close();
-    c.save();
-    c.translate(0, depth * (hot ? 6 : 3) * d);
-    line(0x8853d7ff, 1.6f * d);
-    c.drawPath(path, ink);
-    c.restore();
-    pane(c, x, y, h, hot);
-    line(0x80ccffff, .7f * d);
-    for (int j = -1; j <= 1; j += 2) {
-      c.drawLine(x + j * w, y - h - j * tilt, x + j * w * .78f, y - h * .58f, ink);
-      c.drawLine(x + j * w, y + h + j * tilt, x + j * w * .78f, y + h * .58f, ink);
-    }
-    content(c, i, x, y, w * 2, h * 2);
+    c.skew(0, g.angle[i]);
+    plates.draw(c, i, w, h, hot);
+    content(c, i, 0, 0, w * 2, h * 2);
     c.restore();
   }
 
   void content(Canvas c, int i, float x, float y, float w, float h) {
     float labelAlpha = 1;
     boolean hot = active(i), plate = g.style == PLATES;
-    float r = min(w * .18f, h * (plate ? .196f : .175f));
-    float tx = plate ? x + r * .95f : x, ty = plate ? y : y + h * .184f;
-    float ix = plate ? x - w * .34f : x, iy = plate ? y : y - h * .205f;
+    float r = plate ? min(w * .063f, h * .126f) : min(w * .18f, h * .175f);
+    float tx = plate ? x + w * .094f : x, ty = plate ? y : y + h * .184f;
+    float ix = plate ? x - w * .36f : x, iy = plate ? y : y - h * .205f;
     if (hot) halo(c, x, y, w * .58f, h * .66f, 115);
     if (arc != null) {
       float reveal = arc.reveal(x);
@@ -236,8 +222,8 @@ final class GlassMenu {
       labelAlpha = ease((reveal - .5f) * 2);
     } else glyph(c, i, ix, iy, r * (hot ? 1 + depth * .15f : 1));
     String[] words = labels[i];
-    float limit = w * (plate ? .655f : g.style == ARC ? .895f : .96f);
-    float size = min(plate ? 15 * d : 12 * d, h * (plate ? .30f : .20f));
+    float limit = w * (plate ? .685f : g.style == ARC ? .895f : .96f);
+    float size = min(plate ? 15 * d : 12 * d, h * (plate ? .218f : .20f));
     if (arc != null) size = min(h * .15f, w * .224f);
     text.setTextScaleX(1);
     text.setTextSize(size);
@@ -269,8 +255,23 @@ final class GlassMenu {
     c.save();
     c.translate(x, y);
     c.scale(r / 10, r / 10);
-    line(active(i) ? -1 : cyan, 1.85f);
+    line(active(i) || plates != null ? -1 : cyan, plates != null ? 1.48f : 1.85f);
     path.rewind();
+    if (plates != null && i >= 1 && i <= 4) {
+      if (i == 2) c.rotate(-45);
+      c.drawLine(-8, 0, 8, 0, ink);
+      if (i == 3) c.drawLine(0, -8, 0, 8, ink);
+      if (i == 1 || i == 2) {
+        c.drawLine(4, -4, 8, 0, ink);
+        c.drawLine(4, 4, 8, 0, ink);
+        if (i == 1) {
+          c.drawLine(-4, -4, -8, 0, ink);
+          c.drawLine(-4, 4, -8, 0, ink);
+        }
+      }
+      c.restore();
+      return;
+    }
     switch (i) {
       case 0:
         c.drawCircle(0, 0, 9, ink);
@@ -370,6 +371,7 @@ final class GlassMenu {
         c.scale(p, p);
         c.translate(-g.cx, -g.cy);
       }
+      if (plates != null) plates.project(c, p);
       int focus = menu.selected >= 0 ? menu.selected : menu.pressed;
       for (int k = 0; k <= g.n; k++) {
         if (k == focus || (k == g.n && focus < 0)) continue;

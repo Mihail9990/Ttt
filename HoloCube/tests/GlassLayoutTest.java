@@ -12,7 +12,17 @@ public class GlassLayoutTest {
             GlassLayout g = new GlassLayout(style, count, size[0], size[1], scale);
             assert g.bottom < size[1] * .62;
             if (style == 1) assert g.rows == (count == 7 ? 1 : 2);
-            if (style == 3) assert g.x[6] == g.cx && g.y[6] > g.y[0];
+            if (style == 3) {
+              assert g.rows == (count + 1) / 2;
+              assert g.x[6] >= g.cx && g.y[6] > g.y[0];
+              for (int i = 0; i < count; i++)
+                for (int side : new int[]{-1,1}) {
+                  float dx = side * .47f * g.w[i];
+                  float y = g.y[i] + dx * g.angle[i];
+                  assert g.hit(g.x[i] + dx, y + .48f * g.h[i]) == i;
+                  assert g.hit(g.x[i] + dx, y - .48f * g.h[i]) == i;
+                }
+            }
             if (style == 2) assert g.hit(g.cx, g.cy) == -1;
             assert g.hit(0, 0) == -1;
             for (int frame = 0; frame < 140; frame++) {
@@ -52,6 +62,12 @@ public class GlassLayoutTest {
               assert g.hit(g.x[i], g.y[i]) == i;
             }
           }
+    // A widget adds an eighth action. The top tile still opens upwards.
+    GlassLayout plates = new GlassLayout(GlassLayout.PLATES, 8, 360, 740, 95,
+        116, 303, 32, 1, false, 3, 180, 367, 520);
+    assert plates.bottom < 303 - 32;
+    assert plates.x[7] < plates.cx && plates.x[6] > plates.cx;
+    assert plates.y[7] == plates.y[6];
     Spiral s = new Spiral();
     for (int frame = 0; frame < 100; frame++) {
       s.advance(.016f, frame % 2 == 0 ? 1 : -1);

@@ -203,9 +203,14 @@ class Scene extends View {
     p.setStrokeWidth(width);
   }
 
+  private boolean showPlateClock(WaterMenu menu) {
+    return menu != null && !menu.demo && menu.glass != null && menu.glass.plates != null
+        && menu.glass.g.clockRoom >= 25 * d;
+  }
+
   void text(Canvas c, String s, float x, float y, float size) {
     fill(Color.WHITE);
-    if (h.water != null && !h.water.arc()) p.setAlpha((int) (255 * (1 - h.water.m.stage)));
+    if (h.water != null && !h.water.arc() && !showPlateClock(h.water)) p.setAlpha((int) (255 * (1 - h.water.m.stage)));
     p.setTextAlign(Paint.Align.CENTER);
     p.setTextSize(size);
     p.setShadowLayer(4 * d, 0, d, 0xaa000000);
@@ -766,13 +771,13 @@ class Scene extends View {
     color = h.tint();
     WaterMenu water = h.water;
     if (water != null) water.advance(now);
-    boolean arc = water != null && water.arc() && !water.demo;
+    boolean keepClock = water != null && !water.demo && (water.arc() || showPlateClock(water));
     float clock = min(1, (Y - S * 1.74f) / (105 * d));
-    if (arc) {
+    if (keepClock) {
       float fitClock = min(clock, water.glass.g.clockRoom / (105 * d));
       clock = WaterMotion.mix(clock, fitClock, water.m.stage);
     }
-    if ((water == null || arc || water.m.stage < 1) && h.side.page == null && h.on("clock")) {
+    if ((water == null || keepClock || water.m.stage < 1) && h.side.page == null && h.on("clock")) {
       if (minute != System.currentTimeMillis() / 60000) {
         minute = System.currentTimeMillis() / 60000;
         time = android.text.format.DateFormat.getTimeFormat(h).format(new Date());
