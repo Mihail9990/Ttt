@@ -37,7 +37,7 @@ final class GlassLayout {
     angle = new float[n];
 
     float scale = percent * .01f;
-    width = min(screen * (style == PLATES ? .89f : .99f), height * .83f) * scale;
+    width = min(screen * (style == PLATES ? .97f : .99f), height * .83f) * scale;
     float title = min(32 * density, height * .09f);
     float margin = min(6 * density, height * .02f);
     float desired = min(screen * .473f, height * .252f) * scale;
@@ -45,10 +45,24 @@ final class GlassLayout {
     float room = min(min(ax, screen - ax), min(ay - title, height - ay - margin));
     radius = preview ? desired : min(desired, max(.72f * desired, room));
     float extent = style == WHEEL ? radius : width / 2;
-    float centerX = (style == ARC || style == PLATES) && grid > 0 ? cubeX : ax;
+    if (style == PLATES) extent += min(margin, (screen - width) / 2);
+    float centerX = style == ARC && grid > 0 ? cubeX : ax;
     cx = preview ? screen / 2 : max(extent, min(screen - extent, centerX));
     step = TAU / n;
     rows = style == ARC ? (n <= 7 ? 1 : 2) : style == WHEEL ? 1 : (n + 1) / 2;
+    if (style == PLATES) {
+      // Three pairs frame the icon. Reserve compact rows for shortcuts and uninstall.
+      float extra = (rows - 3) * .65f;
+      float roomHeight = (preview ? .56f * height : height - title - 2 * margin);
+      rowHeight = min(width * .372f, roomHeight / (3 + extra));
+      float above = rowHeight * 1.5f, below = above + rowHeight * extra;
+      cy = preview ? height * .31f - rowHeight * extra / 2
+          : max(title + margin + above, min(height - margin - below, ay));
+      bottom = cy + below;
+      clockRoom = cy - above - title;
+      place();
+      return;
+    }
     float preferred =
         style == ARC
             ? min(width * .232f, height * .142f)
@@ -85,12 +99,7 @@ final class GlassLayout {
     float gap = style == ARC ? min(height * .065f, width * .14f) : margin;
     float above = ay - halfTile - gap - title - curve;
     float below = height - ay - halfTile - 2 * margin - title - curve;
-    // On the cube, fill the space above the tile before considering a flip.
-    float threshold = style == PLATES && grid > 0 ? min(40 * density, preferred * .62f)
-        : preferred * .7f;
-    boolean flip = above < threshold * rows && below > above;
-    if (style == PLATES && !flip && grid > 0)
-      above -= min(45 * density, max(0, above - rows * 46 * density));
+    boolean flip = above < preferred * rows * .7f && below > above;
     rowHeight = preview || style == WHEEL ? preferred
         : min(preferred, max(1, (flip ? below : above) / rows));
     float half = rows * rowHeight / 2;
@@ -108,7 +117,7 @@ final class GlassLayout {
                 ? radius
                 : rowHeight * rows * .5f + (style == ARC ? width * .115f : 0));
     down = style == ARC && !preview && flip;
-    clockRoom = cy - (style == WHEEL ? radius : half) - (style == PLATES ? title : 0);
+    clockRoom = cy - (style == WHEEL ? radius : half);
     place();
   }
 
@@ -150,17 +159,31 @@ final class GlassLayout {
         x[i] = cx + width * .5f * arcPosition(u);
         y[i] = cy + (row - (rows - 1) * .5f) * rowHeight + bend(x[i]);
       } else {
-        boolean single = n % 2 == 1 && slot == n - 1;
         int row = slot / 2;
-        float span = width * (.91f + .09f * row / (rows - 1));
-        x[i] = cx + (single ? 0 : slot % 2 == 0 ? -.25f : .25f) * span;
-        y[i] = cy + (row - (rows - 1) * .5f) * rowHeight;
-        w[i] = span * (single ? .62f : .484f);
-        h[i] = rowHeight * .91f;
-        // Both columns slope toward the same shallow central fold.
-        angle[i] = signum(cx - x[i]) * min(.058f, h[i] * .084f / w[i]);
+        float side = slot % 2 == 0 ? -1 : 1;
+        if (row < 3) {
+          boolean mid = row == 1;
+          w[i] = width * (mid ? .327f : .484f);
+          h[i] = rowHeight * .845f;
+          x[i] = cx + side * (width - w[i]) * .5f;
+          y[i] = cy + (row - 1) * rowHeight;
+        } else {
+          boolean single = n % 2 == 1 && slot == n - 1;
+          x[i] = cx + (single ? 0 : side * .25f * width);
+          y[i] = cy + (1.825f + (row - 3) * .65f) * rowHeight;
+          w[i] = width * (single ? .54f : .484f);
+          h[i] = rowHeight * .565f;
+        }
       }
     }
+  }
+
+  // Signed distance toward the outside edge, from -1 (inside) to +1.
+  // The painter and pointer tests use the same four projected corners.
+  float plateEdge(int i, float outward, int vertical) {
+    if (i >= 6) return vertical * h[i] * .5f;
+    return (vertical * (.5f + .048f * outward)
+        + signum(y[i] - cy) * .071f * outward) * h[i];
   }
 
   static float arcPosition(float u) {
@@ -185,7 +208,12 @@ final class GlassLayout {
     }
     for (int i = 0; i < n; i++) {
       float d = abs(px - x[i]), v = py - y[i];
-      if (style == PLATES) v -= (px - x[i]) * angle[i];
+      if (style == PLATES) {
+        if (d > w[i] / 2) continue;
+        float u = signum(x[i] - cx) * 2 * (px - x[i]) / w[i];
+        if (v >= plateEdge(i,u,-1) && v <= plateEdge(i,u,1)) return i;
+        continue;
+      }
       if (style == ARC) {
         float distance = abs(point - angle[i]);
         d = min(distance, 2 - distance) * width * .5f;

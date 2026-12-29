@@ -246,9 +246,9 @@ final class WaterMenu extends FrameLayout {
           shortcut.setScaleY(glass.arc.scale());
         }
       }
-      if (glass.g.style == GlassLayout.WHEEL && shortcut != null) {
-        shortcut.setScaleX(1 - m.stage);
-        shortcut.setScaleY(1 - m.stage);
+      if (!arc() && shortcut != null) {
+        shortcut.setScaleX(glass.plates != null ? 0 : 1 - m.stage);
+        shortcut.setScaleY(glass.plates != null ? 0 : 1 - m.stage);
       }
       return;
     }
@@ -273,9 +273,9 @@ final class WaterMenu extends FrameLayout {
 
   void liquidTile(Canvas c, Scene.Cell cell) {
     if (glass != null) {
-      if (glass.g.style == GlassLayout.WHEEL && m.stage >= .99f) return;
+      if (glass.plates != null || !arc() && m.stage >= .99f) return;
       c.save();
-      float scale = arc() ? glass.arc.scale() : glass.g.style == GlassLayout.WHEEL ? 1 - m.stage : 1 + .06f * m.stage;
+      float scale = arc() ? glass.arc.scale() : 1 - m.stage;
       c.scale(scale, scale, cell.cx, cell.cy);
       s.tile(c, cell, cell.q);
       c.restore();

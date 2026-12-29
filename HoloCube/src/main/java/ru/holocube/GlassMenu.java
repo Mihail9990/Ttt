@@ -199,7 +199,6 @@ final class GlassMenu {
     float scale = hot ? 1 + .10f * depth : menu.pressed >= 0 ? 1 - .06f * depth : 1;
     c.scale(p * scale, p * p * scale);
     c.rotate((1 - p) * (x - g.cx) * 35 / g.width + (hot ? -3 * depth : 0));
-    c.skew(0, g.angle[i]);
     plates.draw(c, i, w, h, hot);
     content(c, i, 0, 0, w * 2, h * 2);
     c.restore();
@@ -211,6 +210,12 @@ final class GlassMenu {
     float r = plate ? min(w * .063f, h * .126f) : min(w * .18f, h * .175f);
     float tx = plate ? x + w * .094f : x, ty = plate ? y : y + h * .184f;
     float ix = plate ? x - w * .36f : x, iy = plate ? y : y - h * .205f;
+    if (plate && i < 6) {
+      ix = tx = x;
+      r = min(w * .159f, h * .165f);
+      iy = y - h * .17f;
+      ty = y + h * .184f;
+    }
     if (hot) halo(c, x, y, w * .58f, h * .66f, 115);
     if (arc != null) {
       float reveal = arc.reveal(x);
@@ -222,8 +227,8 @@ final class GlassMenu {
       labelAlpha = ease((reveal - .5f) * 2);
     } else glyph(c, i, ix, iy, r * (hot ? 1 + depth * .15f : 1));
     String[] words = labels[i];
-    float limit = w * (plate ? .685f : g.style == ARC ? .895f : .96f);
-    float size = min(plate ? 15 * d : 12 * d, h * (plate ? .218f : .20f));
+    float limit = w * (plate ? (i < 6 ? .90f : .685f) : g.style == ARC ? .895f : .96f);
+    float size = min(plate ? 14 * d : 12 * d, h * (plate ? .19f : .20f));
     if (arc != null) size = min(h * .15f, w * .224f);
     text.setTextScaleX(1);
     text.setTextSize(size);
@@ -257,17 +262,14 @@ final class GlassMenu {
     c.scale(r / 10, r / 10);
     line(active(i) || plates != null ? -1 : cyan, plates != null ? 1.48f : 1.85f);
     path.rewind();
-    if (plates != null && i >= 1 && i <= 4) {
-      if (i == 2) c.rotate(-45);
+    if (plates != null && (i == 1 || i == 3 || i == 4)) {
       c.drawLine(-8, 0, 8, 0, ink);
       if (i == 3) c.drawLine(0, -8, 0, 8, ink);
-      if (i == 1 || i == 2) {
+      if (i == 1) {
         c.drawLine(4, -4, 8, 0, ink);
         c.drawLine(4, 4, 8, 0, ink);
-        if (i == 1) {
-          c.drawLine(-4, -4, -8, 0, ink);
-          c.drawLine(-4, 4, -8, 0, ink);
-        }
+        c.drawLine(-4, -4, -8, 0, ink);
+        c.drawLine(-4, 4, -8, 0, ink);
       }
       c.restore();
       return;
@@ -350,7 +352,7 @@ final class GlassMenu {
                     (menu.out - (menu.selected >= 0 ? .22f : 0))
                         / (menu.selected >= 0 ? .78f : 1)));
     if (p <= 0) return;
-    c.drawColor(round((menu.demo ? 185 : 38) * p) << 24 | 0x000614);
+    c.drawColor(round((menu.demo ? 185 : plates != null ? 112 : 38) * p) << 24 | 0x000614);
     if (arc != null) {
       arc.draw(c, now);
       return;
@@ -363,7 +365,7 @@ final class GlassMenu {
       c.drawText(
           TextUtils.ellipsize(name, text, wheel ? 2 * g.radius : g.width, TextUtils.TruncateAt.END).toString(),
           g.cx,
-          g.cy - (g.bottom - g.cy) - g.width * .02f,
+          g.cy - (wheel ? g.radius : g.rowHeight * 1.5f) - g.width * .02f,
           text);
       if (wheel) {
         c.save();
@@ -371,7 +373,7 @@ final class GlassMenu {
         c.scale(p, p);
         c.translate(-g.cx, -g.cy);
       }
-      if (plates != null) plates.project(c, p);
+
       int focus = menu.selected >= 0 ? menu.selected : menu.pressed;
       for (int k = 0; k <= g.n; k++) {
         if (k == focus || (k == g.n && focus < 0)) continue;
@@ -382,6 +384,7 @@ final class GlassMenu {
           else plate(c, i, t);
         }
       }
+      if (plates != null) plates.center(c, p);
       if (wheel) {
         float r = g.radius * .316f;
         halo(c, g.cx, g.cy, r * 1.45f, r * 1.45f, 148);
@@ -395,27 +398,6 @@ final class GlassMenu {
         } else glyph(c, 3, g.cx, g.cy, r * .54f);
         c.restore();
       }
-    }
-    if (!menu.demo && !menu.departing && g.style != WHEEL) {
-      float half = menu.originSize * 1.08f;
-      oval.set(menu.ax - half, menu.ay - half, menu.ax + half, menu.ay + half);
-      path.rewind();
-      Scene.Cell source = menu.s.tiles.source;
-      if (menu.shortcut == null && source != null) {
-        for (int k = 0; k < 8; k += 2) {
-          float x = menu.ax + (source.q[k] - menu.ax) * 1.035f;
-          float y = menu.ay + (source.q[k + 1] - menu.ay) * 1.035f;
-          if (k == 0) path.moveTo(x, y);
-          else path.lineTo(x, y);
-        }
-        path.close();
-      } else path.addRoundRect(oval, half * .25f, half * .25f, Path.Direction.CW);
-      line(cyan, 5 * d);
-      ink.setAlpha(round(55 * p));
-      c.drawPath(path, ink);
-      line(0xffffe8ae, 1.4f * d);
-      ink.setAlpha(round(232 * p));
-      c.drawPath(path, ink);
     }
     if (menu.selected >= 0) {
       int i = menu.selected;

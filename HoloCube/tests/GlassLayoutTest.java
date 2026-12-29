@@ -18,9 +18,12 @@ public class GlassLayoutTest {
               for (int i = 0; i < count; i++)
                 for (int side : new int[]{-1,1}) {
                   float dx = side * .47f * g.w[i];
-                  float y = g.y[i] + dx * g.angle[i];
-                  assert g.hit(g.x[i] + dx, y + .48f * g.h[i]) == i;
-                  assert g.hit(g.x[i] + dx, y - .48f * g.h[i]) == i;
+                  float u = side * signum(g.x[i] - g.cx) * .94f;
+                  for (int edge : new int[]{-1,1}) {
+                    float y = g.y[i] + g.plateEdge(i,u,edge);
+                    assert g.hit(g.x[i]+dx, y-edge*.01f*g.h[i]) == i;
+                    assert g.hit(g.x[i]+dx, y+edge*.01f*g.h[i]) == -1;
+                  }
                 }
             }
             if (style == 2) assert g.hit(g.cx, g.cy) == -1;
@@ -55,6 +58,16 @@ public class GlassLayoutTest {
             if (style == GlassLayout.WHEEL) {
               if (y == 390 && abs(x - 180) <= 30) assert g.cx == x && g.cy == y;
               assert g.cy - g.radius >= 31 && g.bottom <= 715;
+            } else if (style == GlassLayout.PLATES) {
+              assert g.hit(g.cx,g.cy) == -1;
+              assert g.x[1] < g.cx && g.x[5] > g.cx;
+              assert g.y[1] == g.cy && g.y[5] == g.cy;
+              assert g.y[0] < g.cy && g.y[2] < g.cy;
+              assert g.y[3] > g.cy && g.y[4] > g.cy;
+              assert g.bottom <= 720 && g.cy - g.rowHeight*1.5f >= 32;
+              float lower = (1.5f + (g.rows - 3) * .65f) * g.rowHeight;
+              if (y == 390 && y + lower <= 714) assert g.cy == y;
+              if (y + lower > 714) assert abs(g.bottom - 714) < .01f;
             } else if (y == 30) assert g.cy - g.rows * g.rowHeight / 2 > y + 23;
             else assert g.bottom <= y - 23 - 5;
             for (int i = 0; i < n; i++) {
@@ -62,10 +75,10 @@ public class GlassLayoutTest {
               assert g.hit(g.x[i], g.y[i]) == i;
             }
           }
-    // A widget adds an eighth action. The top tile still opens upwards.
+    // Extra actions sit below the six primary commands.
     GlassLayout plates = new GlassLayout(GlassLayout.PLATES, 8, 360, 740, 95,
         116, 303, 32, 1, false, 3, 180, 367, 520);
-    assert plates.bottom < 303 - 32;
+    assert plates.cy == 303 && plates.bottom < 740;
     assert plates.x[7] < plates.cx && plates.x[6] > plates.cx;
     assert plates.y[7] == plates.y[6];
     Spiral s = new Spiral();
